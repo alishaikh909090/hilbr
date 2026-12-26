@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Thousands of addresses, each in its own /16 group, against a v0.34 node (AUDIT_PREP F64, F65, eclipse). Root, Linux: it adds the
 addresses to lo itself and raises the ephemeral port range above the test's ports. MANY sets how many (default 1500; tested to 50000). L1 uses examples/floodpool (a bounded worker pool), so the
-attacker needs ~WORKERS threads, not one per address; on a two-core box run it with `nice` so the attacker's own
-crypto does not take the node's CPU and understate the result.
+attacker needs ~WORKERS threads, not one per address; attacker and nodes share
+this computer's CPU, so the block rate says little about an attacker with computers of his own.
 
   L1. Slot flood: from MANY addresses, one connection each that finishes the handshake and sends Hello, to two of the four validators.
       The validators must keep finalizing, memory must stay bounded, and a fresh node must still join and sync during the flood.
-  L2. Address-book flood (eclipse): the fresh node's only seed is a real validator, and MANY strangers each name 1,000 invented nodes.
+  L2. Address-book flood (eclipse): the fresh node's only seed is a real validator, and at most 1,500 strangers each name 1,000 invented nodes.
       The node must still sync, and none of the invented addresses may end up in its saved address book (peers.txt).
 
 usage: sudo MANY=1500 python3 tests/many_peers.py   (B=<binary>, I=<the example intruder>)"""
@@ -77,9 +77,9 @@ joined = n.wait("w joins under the flood", lambda: n.h(50) >= n.h(0) - 2 > 0, 40
 stop[0] = True; th.join()
 floodout = flood.communicate()[0].strip()
 alive = all(n.p[i].poll() is None for i in range(4))
-ok(alive and got > calm / 3, f"validators keep finalizing: {got:.2f} blocks/s (calm {calm:.2f}); flood: {floodout}")
-ok(maxrss[0] < 600, f"memory stays bounded: {maxrss[0]:.0f} MB with {MANY} distinct source groups")
-ok(joined, "a fresh node still joins and syncs during the flood")
+ok(alive and got > calm / 2, f"validators keep finalizing: {got:.2f} blocks/s (calm {calm:.2f}); flood: {floodout}")
+ok(maxrss[0] < 400, f"memory stays bounded: {maxrss[0]:.0f} MB with {MANY} distinct source groups")
+ok(joined, "a fresh node on this computer (127.0.0.1, never sent away) joins and syncs during the flood")
 for i in list(n.p):
     n.stop(i)
 
@@ -100,7 +100,7 @@ except Exception:
     pass
 kept = [l for l in book.splitlines() if l and not l.startswith("#")]
 invented = [a for a in kept if not a.startswith("127.0.0.1")]
-ok(synced, f"the fresh node syncs though {MANY} strangers flood it with invented addresses")
+ok(synced, f"the fresh node syncs though {min(MANY, 1500)} strangers flood it with invented addresses")
 ok(not invented, f"no invented address reaches the saved book ({len(invented)} of {len(kept)})")
 for i in list(m.p):
     m.stop(i)
