@@ -3,7 +3,7 @@
 //!
 //! Protocols 1 to 3 can never change: chains exist that were made with them, and they are executed again block by block.
 
-/// Units in a coin from protocol 5 on. Before, a unit was a coin.
+/// Units in a coin from protocol 6 on. Before, a unit was a coin.
 pub const COIN: u64 = 1_000_000;
 /// In milliseconds.
 pub const DAY: u64 = 86_400_000;
@@ -17,6 +17,9 @@ pub struct Rules {
     pub min_stake: u64,
     pub min_self_stake: u64,
     pub min_delegation: u64,
+    /// What a validator must have of its own after staking. 0: anything, and then for one fee each somebody can fill the list of validators, which
+    /// every block goes through (AUDIT_PREP F79).
+    pub least_own_stake: u64,
     /// The lowest fee a block may carry (0: no rule about it; nodes still ask for `relay_fee`).
     pub min_fee: u64,
     /// What nodes ask for before they pass a transaction on.
@@ -28,6 +31,8 @@ pub struct Rules {
     /// ... and for each millisecond, of which at most `max_paid_ms` count for one block.
     pub reward_per_ms: u64,
     pub max_paid_ms: u64,
+    /// They come into a pot, and each block pays one part in so many of it.
+    pub pot_parts: u64,
     /// The block's time is in the state, contracts can ask for it, and the reward counts it.
     pub knows_time: bool,
     /// A contract learns why the one it called failed.
@@ -55,12 +60,14 @@ const UP_TO_3: Rules = Rules {
     min_stake: crate::chain::MIN_STAKE,
     min_self_stake: crate::chain::MIN_SELF_STAKE,
     min_delegation: crate::chain::MIN_DELEGATION,
+    least_own_stake: 0,
     min_fee: 0,
     relay_fee: 1,
     gas_per_unit: crate::vm::GAS_PER_COIN,
     block_reward: crate::chain::BLOCK_REWARD,
     reward_per_ms: 0,
     max_paid_ms: 0,
+    pot_parts: 1,
     knows_time: false,
     tells_why: false,
     fuel_call: crate::vm::FUEL_CALL,
@@ -75,12 +82,13 @@ const UP_TO_3: Rules = Rules {
     usual_gas: 2_000_000,
 };
 
-const FIVE: Rules = Rules {
+const SIX: Rules = Rules {
     coin: COIN,
     decimals: 6,
     min_stake: 10_000 * COIN,
     min_self_stake: 5_000 * COIN,
     min_delegation: 1_000 * COIN,
+    least_own_stake: 5_000 * COIN,
     // about what checking a signature costs, at the price of gas (0.15 ms)
     min_fee: COIN / 10,
     relay_fee: COIN / 10,
@@ -90,6 +98,8 @@ const FIVE: Rules = Rules {
     // 30 coins a second: what a quiet chain pays under protocol 3 (1,000 for a block every 30 s)
     reward_per_ms: 30 * COIN / 1000,
     max_paid_ms: 60_000,
+    // a chain with a block a second pays for time within about a quarter of an hour, a quiet one within a day
+    pot_parts: 1000,
     knows_time: true,
     tells_why: true,
     fuel_call: 6,
@@ -106,16 +116,16 @@ const FIVE: Rules = Rules {
 };
 
 static OLD: Rules = UP_TO_3;
-static NEW: Rules = FIVE;
+static NEW: Rules = SIX;
 
-/// The protocols this version knows. 4 was the first draft of protocol 5, only in v0.29.0; its rules are gone.
+/// The protocols this version knows. 4 was a draft of protocol 6 in v0.29.0, 5 the next one in v0.30.0 to v0.34.2; their rules are gone.
 pub fn known(protocol: u32) -> bool {
-    matches!(protocol, 1 | 2 | 3 | 5)
+    matches!(protocol, 1 | 2 | 3 | 6)
 }
 
 /// The numbers of this protocol.
 pub fn rules(protocol: u32) -> &'static Rules {
-    if protocol >= 5 { &NEW } else { &OLD }
+    if protocol >= 6 { &NEW } else { &OLD }
 }
 
 impl Rules {
@@ -204,10 +214,10 @@ mod tests {
         for p in 1..=3 {
             assert_eq!(rules(p), &UP_TO_3);
         }
-        assert_eq!(rules(5), &FIVE);
+        assert_eq!(rules(6), &SIX);
         let all: Vec<u32> = (0..10).filter(|p| known(*p)).collect();
-        assert_eq!(all, [1, 2, 3, 5]);
-        for r in [&UP_TO_3, &FIVE] {
+        assert_eq!(all, [1, 2, 3, 6]);
+        for r in [&UP_TO_3, &SIX] {
             assert_eq!(10u64.pow(r.decimals), r.coin);
             // paid for each block or for time, not both
             assert!((r.block_reward == 0) != (r.reward_per_ms == 0));
@@ -228,7 +238,7 @@ mod tests {
         );
         assert_eq!((r.fuel_call, r.fuel_call_indirect), (3, 6));
         assert_eq!((r.gas_call_code_byte, r.gas_storage_read), (16, 2_000));
-        let r = rules(5);
+        let r = rules(6);
         assert_eq!(r.reward_per_ms * 1000, 30 * r.coin);
         assert_eq!(r.gas_fee(1_000_000), r.coin); // as before: a coin for a million
         assert_eq!(
@@ -239,7 +249,7 @@ mod tests {
 
     #[test]
     fn waits_for_people() {
-        let (old, new) = (rules(3), rules(5));
+        let (old, new) = (rules(3), rules(6));
         assert_eq!(
             (old.unbonding(), new.unbonding()),
             ("20 blocks".into(), "7 days".into())
@@ -263,7 +273,7 @@ mod tests {
 
     #[test]
     fn coins_are_written_and_read_exactly() {
-        let r = rules(5);
+        let r = rules(6);
         for (u, s) in [
             (0, "0"),
             (1, "0.000001"),

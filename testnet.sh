@@ -23,7 +23,7 @@ start() { # node i dials all lower-numbered nodes
   env "${SHIFT[@]}" $B node --dir $D --key ${KEYS[$1]} --listen $(N $1) --peers "${peers%,}" >> $D/log-${KEYS[$1]}.txt 2>&1 &
   echo $! > $D/pid$1
 }
-# From protocol 5 on jail lasts ten minutes and coins come back after seven days: these nodes stop and go on with clocks that are ahead
+# From protocol 6 on jail lasts ten minutes and coins come back after seven days: these nodes stop and go on with clocks that are ahead
 SHIFT=(); FAKE=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
 timed() { [ "${QCHAIN_NEW_CHAIN_PROTOCOL:-3}" -ge 5 ]; }
 later() { # later <how much ahead of the real time> <node> ...
@@ -78,7 +78,7 @@ waitfor "val2.*active" 90 && ok "val2 back and active" || bad "val2 did not retu
 vals
 grep -h "Unjail\|ACTIVE" $D/log-val2.txt | tail -2
 
-hr "7. dave unstakes 50k  ->  locked for 20 blocks, from protocol 5 on for 7 days (still slashable), then returned"
+hr "7. dave unstakes 50k  ->  locked for 20 blocks, from protocol 6 on for 7 days (still slashable), then returned"
 bal() { $B balance --dir $D --node $(N 0) --who $1 | sed -n 's/.*balance=\([0-9]*\).*/\1/p'; }
 d1=$(bal dave)
 $B unstake --dir $D --node $(N 4) --from dave --amount 50000

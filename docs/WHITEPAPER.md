@@ -1,4 +1,4 @@
-# Hilbr technical whitepaper (v0.34.2)
+# Hilbr technical whitepaper (v0.35.0)
 
 Status: research prototype. Not audited, not production-ready, no real value should ever depend on it.
 This document describes what the code in this repository does; anything not implemented is listed in
@@ -111,7 +111,7 @@ places after it in the (address-ordered) active set, so every validator leads on
 and f offline validators can waste at most f rounds in a row.
 
 This draw has a weakness that was found late (AUDIT_PREP F62): the maker of a block can try block hashes until the draw falls on itself, so one validator can lead every block. The draft of
-protocol 5 replaces the draw by a fixed order by stake (Tendermint's proposer priority; PROTOCOL_SPEC §17.8).
+protocol 6 replaces the draw by a fixed order by stake (Tendermint's proposer priority; PROTOCOL_SPEC §17.8).
 
 ### 4.2 Rounds
 
@@ -203,7 +203,7 @@ reward pool that is part of the supply. A delegation records the index when it l
 `amount x (index now - index then)` when it changes (delegate, undelegate, slash) or when its owner sends
 `ClaimRewards`. Block cost no longer grows with the number of delegators.
 
-In the draft of protocol 5 the reward counts time (30 coins a second) and not blocks, so that a busy chain does not make more
+In the draft of protocol 6 the reward counts time (30 coins a second) and not blocks, so that a busy chain does not make more
 coins than a quiet one (PROTOCOL_SPEC §17.4). Waiting times there are times, too: seven days until coins taken out of stake come back, and as long evidence is accepted (§17.10).
 
 The reward is a placeholder

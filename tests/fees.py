@@ -6,7 +6,7 @@
   B. A payment that waits can be replaced with a better paid one, not with one that pays the same.
   C. A third validator comes: the better paid ones are in the first block with payments, before 400 that came earlier. Everybody agrees.
   D. The faucet pays the price of the moment, and with nothing waiting the price is the lowest again.
-usage: python3 tests/fees.py     (two minutes; B=<binary>, QCHAIN_NEW_CHAIN_PROTOCOL=5 for the draft)"""
+usage: python3 tests/fees.py     (two minutes; B=<binary>, QCHAIN_NEW_CHAIN_PROTOCOL=6 for the draft)"""
 import json, os, re, subprocess, time, urllib.error, urllib.request
 import livenet
 from livenet import Net, Q, finish, ok, run, P

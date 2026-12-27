@@ -1,6 +1,6 @@
 # Plan: an independently operated public testnet
 
-Status (v0.34.2): **not reached.** Today's networks are run by one person: the laptop testnet's four
+Status (v0.35.0): **not reached.** Today's networks are run by one person: the laptop testnet's four
 validator keys were all created by `qchain init` on one machine, its P2P port is closed by design (only
 the web page is reachable, through a Cloudflare tunnel), so nobody else can run a validator on it. This
 document is the plan to change that; nothing in it has happened unless a section says so.
@@ -30,10 +30,10 @@ software safe for value, and coins on it have none.
 | 2 | Free read-only calls could stop finality (views ran on the consensus thread) | **Fixed in v0.19.2** (R1), tested live |
 | 3 | `fetch-genesis` did not check the genesis hash | **Fixed in v0.19.2** (`--sha3`) |
 | 4 | Every block stayed in memory and startup replayed the whole chain | **Fixed in v0.20–v0.21:** blocks and explorer indexes are on disk, memory for them is bounded (BENCHMARKS.md), and restarts resume from a verified snapshot (10,000 blocks: 0.23 s instead of 14.6 s). The state is in memory by default and grows with accounts and contracts; `--low-memory` keeps it on disk but is experimental and not for validators of a public chain before blocker 8 |
-| 5 | Contract calls are underpriced about 2x on a laptop (AUDIT_PREP O11) | In the draft of protocol 5, measured on a laptop (v0.30.1): 2.7 ns per gas at most instead of 4.6 |
+| 5 | Contract calls are underpriced about 2x on a laptop (AUDIT_PREP O11) | In the draft of protocol 6, measured on a laptop (v0.30.1): 2.7 ns per gas at most instead of 4.6 |
 | 6 | No fee priority or eviction in the mempool: it can be filled cheaply | **Fixed in v0.32.0** (F63) |
 | 7 | Recovery after a long partition waited for TCP retransmission timers (46 s measured after 60 s) | **Fixed in v0.19.2** (heartbeat, F29): 5.2 s |
-| 8 | Reading contract storage is priced for memory, not disk: with the state on disk a hostile block can take seconds (O26) | In the draft of protocol 5 |
+| 8 | Reading contract storage is priced for memory, not disk: with the state on disk a hostile block can take seconds (O26) | In the draft of protocol 6 |
 | 9 | A validator that lost its disk had no safe way back | **Fixed in v0.24.0** (`qchain db backup`, `restore`) |
 | 10 | Slow home lines stopped the chain; clocks a few seconds apart cost every third block | **Fixed in v0.23.0** and v0.24.1 (F58); the second not yet tried between two homes |
 | 11 | One stranger without a coin could stop validators, fill their memory or cut a new node off (F64 to F75) | **Fixed in v0.34.0**, tested with attackers from up to 18 addresses (`tests/abuse.py`), and since v0.34.1 with handshakes from up to 50,000 (`tests/many_peers.py`), all on one machine |
@@ -71,8 +71,8 @@ Items 5 and 8 must be done before the public chain's genesis: they change the ru
 1. Each operator: `qchain keygen --encrypt --dir ~/qchain --name val` on their own machine; publishes the
    `.pub` file and address in a pull request to a public testnet repository, signed from their GitHub
    account (identity = account, not a claim in a chat).
-2. Coordinator: `qchain init --pubkeys a.pub,b.pub,... --wallets faucet --protocol 5` with equal stake (once protocol 5 is
-   fixed; until then it is a draft, PROPOSAL_PROTOCOL5.md);
+2. Coordinator: `qchain init --pubkeys a.pub,b.pub,... --wallets faucet --protocol 6` with equal stake (once protocol 6 is
+   fixed; until then it is a draft, PROPOSAL_PROTOCOL6.md);
    publishes `genesis.bin` and its SHA3-256 in the same repository and announces the hash in a second
    channel.
 3. Each operator independently: `qchain fetch-genesis --http <seed> --sha3 <hash>` (refuses a mismatch)

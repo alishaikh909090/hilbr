@@ -860,7 +860,7 @@ mod tests {
             .unwrap()
             .2;
         let js = std::str::from_utf8(js).unwrap();
-        let (a, b) = (crate::rules::rules(3), crate::rules::rules(5));
+        let (a, b) = (crate::rules::rules(3), crate::rules::rules(6));
         let n = |x: u64| match x {
             1_000_000 => "1e6".to_string(),
             100_000 => "1e5".to_string(),
@@ -879,9 +879,9 @@ mod tests {
         );
         assert!(js.contains(&want), "{want}");
         for p in 0..9 {
-            assert_eq!(crate::rules::known(p), [1, 2, 3, 5].contains(&p));
+            assert_eq!(crate::rules::known(p), [1, 2, 3, 6].contains(&p));
         }
-        assert_eq!(js.matches("[1, 2, 3, 5].includes(s.protocol)").count(), 2);
+        assert_eq!(js.matches("[1, 2, 3, 6].includes(s.protocol)").count(), 2);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" data-file="0.34.2">
+<html lang="en" data-file="0.35.0">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/xZg+aPR4L7Hk06Iqifo7m7xnTNyvD4FoW68/v3pLx4=' 'sha256-cC7uvonlYHJo7dcQQzXu7hXICjDWb8kp8o30EY92Wa0=' 'sha256-lzNJJw01wJeJ1NlYuCArAHyUg2yQWm9U4Y/x/sfAS7g=' 'sha256-fbN84ZpUUK0xAGNH5F60srdlwRR9urPW9ivC5pecHLY=' 'sha256-V+i7oqHQJNd9hZV/7tpK7X2NTFybry8dapMhlLz1X3s=' 'sha256-xgiFIbxMzr1Ygz56n7tHNG/WNqE6S6Z8QkineQdHkk0='; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src http: https:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aXJdYzmY/PJ0jkjv2dkgCy0+BMnd4DYcl5zb8v4UJFw=' 'sha256-cC7uvonlYHJo7dcQQzXu7hXICjDWb8kp8o30EY92Wa0=' 'sha256-9HtVZh5MoJA6Bm67sYhvRvh1mpii5Kbb7bKDn7V8i5o=' 'sha256-fbN84ZpUUK0xAGNH5F60srdlwRR9urPW9ivC5pecHLY=' 'sha256-V+i7oqHQJNd9hZV/7tpK7X2NTFybry8dapMhlLz1X3s=' 'sha256-xgiFIbxMzr1Ygz56n7tHNG/WNqE6S6Z8QkineQdHkk0='; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src http: https:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e8efed">
 <title>Hilbr wallet</title>
@@ -132,7 +132,7 @@ function unitsOf(text) {
   const n = Number((m[1] || '0') + rest.padEnd(MONEY.decimals, '0'));
   return Number.isSafeInteger(n) ? n : null;
 }
-/** Protocol 5: a row for what a contract's first storage will take, which nobody knows before it runs. */
+/** Protocol 6: a row for what a contract's first storage will take, which nobody knows before it runs. */
 const depositRow = () => MONEY.deposit_per_byte && ['Deposit for what it stores', `${inCoins(MONEY.deposit_per_byte * 1000)} for 1,000 bytes`];
 /** When a wait ends: up to protocol 3 at a block, later at a time. `name`: 'release' or 'from'. */
 const until = (x, name) => x[name + '_ms'] ? 'on ' + new Date(x[name + '_ms']).toLocaleString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : `at block ${fmt(x[name] ?? x[name + '_height'])}`;
@@ -2728,7 +2728,7 @@ zoo`.split(`
 let seed = null, keys = null, chainId = null, acct = null, timer = null, pending = null, lastUse = Date.now();
 
 /** The node's own messages are lower case and have no full stop. */
-const REASONS = {DelegationTooSmall: 'A delegation needs at least 1,000 coins', NoDelegation: 'You have not delegated so much to this validator', NotValidator: 'This address is not a validator', InsufficientStake: 'You have not staked so much',
+const REASONS = {StakeTooSmall: 'A validator needs at least 5,000 coins of its own', DelegationTooSmall: 'A delegation needs at least 1,000 coins', NoDelegation: 'You have not delegated so much to this validator', NotValidator: 'This address is not a validator', InsufficientStake: 'You have not staked so much',
   InsufficientFunds: 'Not enough coins', Tombstoned: 'This validator was punished for cheating and cannot come back', SelfDelegation: 'A validator cannot delegate to itself', NotAdmin: 'Only the contract\'s admin can do this', TooLarge: 'The contract, the values or the method name are too long', BadMethod: 'This method cannot be called', GasLimit: 'That is more gas than one transaction may use', FeeTooLow: 'The fee does not pay for so much gas'};
 const sentence = (t) => { t = String(t).trim(); t = REASONS[t] || t; return t ? t[0].toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? '' : '.') : t; };
 const say = (id, text, kind = '') => { const m = $(id); m.className = 'msg box ' + kind; m.textContent = text; };
@@ -3283,8 +3283,8 @@ const COUNTS = {coin: [1, 1e6], decimals: [0, 6], min_fee: [1, 1e5], gas_per_uni
 const network = () => { try { return JSON.parse(store.get('qchain.network')); } catch { return null; } };
 /** Why this wallet file does not work with what a node says about itself; nothing if it does. */
 function strange(s) {
-  if (![1, 2, 3, 5].includes(s.protocol)) return s.protocol ? `This network has rules (protocol ${s.protocol}) that this wallet file does not know. A newer file may.` : 'This node is too old for a wallet file. It needs Hilbr 0.33 or later.';
-  for (const k in COUNTS) if (s[k] !== COUNTS[k][s.protocol >= 5 ? 1 : 0]) return 'This node counts coins in another way than its network does. Do not use it.';
+  if (![1, 2, 3, 6].includes(s.protocol)) return s.protocol ? `This network has rules (protocol ${s.protocol}) that this wallet file does not know. A newer file may.` : 'This node is too old for a wallet file. It needs Hilbr 0.33 or later.';
+  for (const k in COUNTS) if (s[k] !== COUNTS[k][s.protocol >= 6 ? 1 : 0]) return 'This node counts coins in another way than its network does. Do not use it.';
   const was = network();
   return was && (was.chain !== s.chain_id || was.protocol !== s.protocol) ? `This node is on another network (${s.chain_id}) than the one you chose (${was.chain}). Your coins there are not the same coins.` : '';
 }
@@ -3310,7 +3310,7 @@ $('b-connect').onclick = async () => {
   if (why) {
     if (same) store.set('qchain.network', JSON.stringify(was)); // it is strange in more than the network
     say('m-node', why, 'bad');
-    if (was && [1, 2, 3, 5].includes(s.protocol) && /another network/.test(why)) { other = {chain: s.chain_id, protocol: s.protocol}; $('b-connect').textContent = `Use network ${s.chain_id}`; }
+    if (was && [1, 2, 3, 6].includes(s.protocol) && /another network/.test(why)) { other = {chain: s.chain_id, protocol: s.protocol}; $('b-connect').textContent = `Use network ${s.chain_id}`; }
     return;
   }
   store.set('qchain.node', n); store.set('qchain.network', JSON.stringify({chain: s.chain_id, protocol: s.protocol}));

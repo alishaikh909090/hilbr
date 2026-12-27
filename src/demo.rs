@@ -548,7 +548,7 @@ pub(crate) fn deposits(s: &State) -> std::collections::BTreeMap<Address, u64> {
 
 pub(crate) fn invariants(c: &Chain, g_supply: u64) {
     let s = &c.state;
-    assert_eq!(deposits(s).values().sum::<u64>(), s.v5.deposits, "deposits");
+    assert_eq!(deposits(s).values().sum::<u64>(), s.v6.deposits, "deposits");
     for (a, v) in &s.validators {
         let sum: u64 = s
             .delegations

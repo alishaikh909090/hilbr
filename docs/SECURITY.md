@@ -1,4 +1,4 @@
-# Security assumptions and known limitations (v0.34.2)
+# Security assumptions and known limitations (v0.35.0)
 
 Hilbr is a research prototype. It has **not** been independently audited. Nothing here is a claim of
 production readiness. This file lists what the design assumes and what is known to be missing.
@@ -71,7 +71,7 @@ Consensus
   validator set (round-robin), so the order of fallback leaders is predictable.
 - **Protocols 1 to 3: a leader can choose who leads next, itself included, whatever its stake** (AUDIT_PREP F62). The choice depends on the previous block's hash, and
   whoever makes that block can try hashes until it likes the result. Such a validator can lead every block, take all rewards and fees, and keep transactions out; it
-  cannot make a wrong block or take coins. On such a chain the validators must trust each other in this. The draft of protocol 5 has a fixed order by stake instead, which everybody knows in
+  cannot make a wrong block or take coins. On such a chain the validators must trust each other in this. The draft of protocol 6 has a fixed order by stake instead, which everybody knows in
   advance, so the next leaders can be attacked by name (their addresses in the network are not published, but the peers know them).
 
 Cryptography
@@ -97,8 +97,8 @@ Cryptography
 
 Economics
 - Rewards are a flat 1,000 per block to the proposer's pool; no inflation schedule, no fee burning design,
-  no minimum unbonding period tuned to a real attack cost (20 blocks is a testnet value; the draft of protocol 5 has 7 days, a guess, too).
-- Protocol 5: whoever calls a contract leaves a deposit for what it stores, up to ten times the fee. A contract that never removes anything keeps it for ever; the wallet's trial shows the deposit before the call, but the call
+  no minimum unbonding period tuned to a real attack cost (20 blocks is a testnet value; the draft of protocol 6 has 7 days, a guess, too).
+- Protocol 6: whoever calls a contract leaves a deposit for what it stores, up to ten times the fee. A contract that never removes anything keeps it for ever; the wallet's trial shows the deposit before the call, but the call
   can take another amount later, within that limit.
 - Protocol 1 chains pay every delegator of the proposer each block (O(delegators)); protocol 2 and later use a
   reward index instead.
@@ -107,7 +107,7 @@ Economics
 Smart contracts (protocol 3)
 - Contract results are consensus: the interpreter (wasmi 2.0.6, pinned) and its fuel costs are part of the
   protocol, so changing them needs every validator to upgrade together.
-- The gas table is benchmarked on a 2-core cloud machine (worst case about 2 ns per gas) and one laptop (calls and compiling about 4: too cheap, O11; 2.7 at most in the draft of protocol 5); not on other
+- The gas table is benchmarked on a 2-core cloud machine (worst case about 2 ns per gas) and one laptop (calls and compiling about 4: too cheap, O11; 2.7 at most in the draft of protocol 6); not on other
   hardware, and not reviewed from outside. Reads are far too cheap for a state on disk (O26).
 - The state root is incremental (Merkle trees) and copies of the state share structure,
   so block cost follows what changed. The persistent-map library (`imbl`) is part of the consensus code.

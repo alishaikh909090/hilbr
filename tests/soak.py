@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Long run with faults (Phase 2 step 5d, docs/STORAGE.md).
 
-Four validators of a protocol 3 chain on one machine: val0 and val1 with --low-memory, val2 with --state-db,
+Four validators of a protocol 3 chain (PROTOCOL=6: the draft) on one machine: val0 and val1 with --low-memory, val2 with --state-db,
 val3 with everything in memory. For HOURS hours: transfers between new wallets (so the number of accounts
 grows), token transfers to new addresses (so the contract's storage grows), and every EVERY seconds one fault:
 
@@ -252,7 +252,7 @@ def fault(kind, i):
     put("event", what=kind, node=i, back=round(time.time() - up, 1), rebuilt=rebuilt, heights=[height(k) for k in range(4)])
 
 
-print(cli("init", "--plaintext", "--dir", D, "--validators", "4", "--wallets", "alice,bob,c0,c1,c2,c3")[-200:])
+print(cli("init", "--plaintext", "--protocol", os.environ.get("PROTOCOL", "3"), "--dir", D, "--validators", "4", "--wallets", "alice,bob,c0,c1,c2,c3")[-200:])
 for i in range(4):
     start(i)
 time.sleep(6)

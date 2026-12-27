@@ -36,8 +36,8 @@ pub const DOWNTIME_MAX_MISSED: u32 = 50;
 pub const REWARD_SCALE_BITS: u32 = 64;
 /// Protocol 1 = the rules up to v0.16, 2 = v0.17 (reward index, downtime window), 3 = v0.18 (smart
 /// contracts, src/vm.rs), 4 = the draft of v0.29 (src/rules.rs).
-pub const LATEST_PROTOCOL: u32 = 5;
-/// What `init` creates networks with. Protocol 5 is a draft: its rules can change until it is this one.
+pub const LATEST_PROTOCOL: u32 = 6;
+/// What `init` creates networks with. Protocol 6 is a draft: its rules can change until it is this one.
 pub const DEFAULT_PROTOCOL: u32 = 3;
 pub const REPORTER_REWARD_PCT: u64 = 10;
 /// Upper bound for the initial supply: keeps all u64 sums (and 3x/2x quorum products) far from overflow.
@@ -54,9 +54,9 @@ pub const MAX_COMMISSION_BPS: u64 = 5000; // 50%
 /// A commission INCREASE takes effect this many blocks after it is announced, so delegators can leave first.
 /// A decrease is immediate.
 pub const COMMISSION_DELAY: u64 = 20;
-/// Protocol 5 writes down a block's height and time this often (`StateV5::marks`).
+/// Protocol 6 writes down a block's height and time this often (`StateV6::marks`).
 pub const MARK_MS: u64 = 3_600_000;
-/// Error of a contract transaction that stores more than its sender can leave a deposit for (protocol 5).
+/// Error of a contract transaction that stores more than its sender can leave a deposit for (protocol 6).
 pub const NO_DEPOSIT: &str = "the sender has too few coins for the storage deposit";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -513,16 +513,16 @@ pub struct State {
     /// Protocol-3 state (contracts); empty under protocols 1 and 2.
     pub v3: StateV3,
     /// Protocol-5 state; empty, and not encoded, under protocols 1 to 3.
-    pub v5: StateV5,
+    pub v6: StateV6,
 }
 
 /// Protocol-5 additions to the state.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct StateV5 {
+pub struct StateV6 {
     /// The newest block's time (ms, 0 after genesis).
     pub time: u64,
-    /// How much time (ms) the next block's reward pays for.
-    pub gap: u64,
+    /// New coins for time that went by, not made yet: each block makes and pays a small part of them (`Rules::pot_parts`).
+    pub pot: u64,
     /// Whose turn it is.
     pub turns: crate::turns::Turns,
     /// (height, time) of the first block in every hour, as far back as something can still be punished.
@@ -531,11 +531,11 @@ pub struct StateV5 {
     pub deposits: u64,
 }
 
-// The fields in order, as `derive` would do it; `v5` only where it exists, so that an older chain's state is encoded as it always was.
+// The fields in order, as `derive` would do it; `v6` only where it exists, so that an older chain's state is encoded as it always was.
 impl Serialize for State {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeTuple;
-        let mut t = s.serialize_tuple(if self.protocol >= 5 { 10 } else { 9 })?;
+        let mut t = s.serialize_tuple(if self.protocol >= 6 { 10 } else { 9 })?;
         t.serialize_element(&self.accounts)?;
         t.serialize_element(&self.validators)?;
         t.serialize_element(&self.unbonding)?;
@@ -545,8 +545,8 @@ impl Serialize for State {
         t.serialize_element(&self.protocol)?;
         t.serialize_element(&self.v2)?;
         t.serialize_element(&self.v3)?;
-        if self.protocol >= 5 {
-            t.serialize_element(&self.v5)?;
+        if self.protocol >= 6 {
+            t.serialize_element(&self.v6)?;
         }
         t.end()
     }
@@ -576,10 +576,10 @@ impl<'de> Deserialize<'de> for State {
                     protocol: get(&mut s)?,
                     v2: get(&mut s)?,
                     v3: get(&mut s)?,
-                    v5: StateV5::default(),
+                    v6: StateV6::default(),
                 };
-                if r.protocol >= 5 {
-                    r.v5 = get(&mut s)?;
+                if r.protocol >= 6 {
+                    r.v6 = get(&mut s)?;
                 }
                 Ok(r)
             }
@@ -673,7 +673,7 @@ impl State {
     /// What waiting times are compared with: the newest block's time, up to protocol 3 the height.
     pub fn clock(&self, height: u64) -> u64 {
         if self.rules().knows_time {
-            self.v5.time
+            self.v6.time
         } else {
             height
         }
@@ -682,7 +682,7 @@ impl State {
     fn after(&self, height: u64, blocks: u64, ms: u64) -> u64 {
         self.clock(height) + if self.rules().knows_time { ms } else { blocks }
     }
-    /// Protocol 5: every entry on its way back has at least the smallest delegation in it, so that nobody can make the queue, which every block hashes,
+    /// Protocol 6: every entry on its way back has at least the smallest delegation in it, so that nobody can make the queue, which every block hashes,
     /// long with little: take that much at least and leave that much, or take everything.
     fn worth_taking_out(&self, amount: u64, left: u64) -> Result<(), Reject> {
         let r = self.rules();
@@ -702,14 +702,14 @@ impl State {
             return height - signed < UNBOND_BLOCKS;
         }
         // that block's own time is not in the state; it was not before that of the last mark up to it
-        let mark = self.v5.marks.iter().rev().find(|m| m.0 <= signed);
-        mark.is_some_and(|m| self.v5.time < m.1 + r.unbond_ms)
+        let mark = self.v6.marks.iter().rev().find(|m| m.0 <= signed);
+        mark.is_some_and(|m| self.v6.time < m.1 + r.unbond_ms)
     }
-    /// Leader of round 0 of the next block (protocol 5: `turns`). `prev`: hash of the newest block.
+    /// Leader of round 0 of the next block (protocol 6: `turns`). `prev`: hash of the newest block.
     fn first_leader(&self, prev: &Hash, height: u64) -> Address {
         let active = self.active_set();
-        if self.protocol >= 5 {
-            crate::turns::next(&active, &self.v5.turns).1
+        if self.protocol >= 6 {
+            crate::turns::next(&active, &self.v6.turns).1
         } else {
             pick_proposer(&active, prev, height, 0)
         }
@@ -772,7 +772,7 @@ impl State {
         self.accounts.balances()
             + self.validators.values().map(|v| v.stake).sum::<u64>()
             + self.unbonding.iter().map(|u| u.amount).sum::<u64>()
-            + self.v5.deposits
+            + self.v6.deposits
             + self.v2.reward_pool
     }
     fn credit(&mut self, a: Address, amt: u64) -> Result<(), Reject> {
@@ -892,15 +892,15 @@ pub(crate) fn rest_v3(s: &State) -> Vec<u8> {
         &s.v3.receipts,
     ))
     .unwrap();
-    if s.protocol >= 5 {
-        b.extend(crate::codec::to_vec(&s.v5).unwrap()); // one after the other is how a longer tuple is encoded
+    if s.protocol >= 6 {
+        b.extend(crate::codec::to_vec(&s.v6).unwrap()); // one after the other is how a longer tuple is encoded
     }
     b
 }
 /// The other way round: a state with nothing but that part.
 pub(crate) fn rest_from_bytes(b: &[u8]) -> Option<State> {
     type Rest = (Vec<Unbond>, u64, u64, u64, u32, Vec<crate::vm::Receipt>);
-    let (r, v5) = match crate::codec::from_slice::<Rest>(b) {
+    let (r, v6) = match crate::codec::from_slice::<Rest>(b) {
         Ok(r) => (r, None),
         Err(_) => {
             type R4 = (
@@ -910,13 +910,13 @@ pub(crate) fn rest_from_bytes(b: &[u8]) -> Option<State> {
                 u64,
                 u32,
                 Vec<crate::vm::Receipt>,
-                StateV5,
+                StateV6,
             );
-            let (a, b, c, d, e, f, v5) = crate::codec::from_slice::<R4>(b).ok()?;
-            ((a, b, c, d, e, f), Some(v5))
+            let (a, b, c, d, e, f, v6) = crate::codec::from_slice::<R4>(b).ok()?;
+            ((a, b, c, d, e, f), Some(v6))
         }
     };
-    if (r.4 >= 5) != v5.is_some() {
+    if (r.4 >= 5) != v6.is_some() {
         return None;
     }
     let mut s = State {
@@ -924,7 +924,7 @@ pub(crate) fn rest_from_bytes(b: &[u8]) -> Option<State> {
         minted: r.1,
         burned: r.2,
         protocol: r.4,
-        v5: v5.unwrap_or_default(),
+        v6: v6.unwrap_or_default(),
         ..Default::default()
     };
     s.v2.reward_pool = r.3;
@@ -1009,6 +1009,8 @@ pub enum Reject {
     /// Header time is earlier than the parent's.
     BadTime,
     /// Delegation below MIN_DELEGATION.
+    /// protocol 6: whoever stakes must have at least what a validator needs of its own
+    StakeTooSmall,
     DelegationTooSmall,
     /// Transaction kind not available under this chain's protocol.
     NotSupported,
@@ -1269,6 +1271,9 @@ fn apply_general(
                 return Err(Reject::Tombstoned);
             }
             v.stake = v.stake.checked_add(*amount).ok_or(Reject::Overflow)?;
+            if v.stake - v.delegated < t.rules().least_own_stake {
+                return Err(Reject::StakeTooSmall);
+            }
         }
         TxKind::Unstake { amount } => {
             if *amount == 0 {
@@ -1711,7 +1716,7 @@ fn apply_contract_tx(
             for (a, b) in new {
                 w.accounts.entry(a).or_default().balance = b;
             }
-            s.v5.deposits = (s.v5.deposits as i128 + held) as u64;
+            s.v6.deposits = (s.v6.deposits as i128 + held) as u64;
         } else {
             w.rollback_all();
             frame = vm::Frame {
@@ -1961,20 +1966,26 @@ pub fn begin_block(
     // 0. receipts are per block
     s.v3.receipts.clear();
     s.v3.sent.0.clear();
-    // 0b. protocol 5: whose turn it was, from the validators as they were before this block; and what time it is. The reward
-    // is for the time between the two blocks before this one: this block's own time is its leader's to choose.
+    // 0b. protocol 6: whose turn it was, from the validators as they were before this block; and what time it is. Time that goes by fills a
+    // pot, and each block pays a thousandth of what was in it before. A leader chooses its block's time, up to 15 s ahead; paid out at once, as in the
+    // draft before (protocol 5), those seconds went to the next leader, and two who worked together took nearly all new coins (AUDIT_PREP F78).
+    // Who only stands in for the one whose turn it was gets none, so nobody earns by keeping others from their turn; it stays in the pot.
     let mut reward = r.block_reward;
-    if s.protocol >= 5 {
-        s.v5.turns = crate::turns::next(&s.active_set(), &s.v5.turns).0;
-        reward = s.v5.gap * r.reward_per_ms;
+    if s.protocol >= 6 {
+        let (turns, leader) = crate::turns::next(&s.active_set(), &s.v6.turns);
+        s.v6.turns = turns;
+        if leader == *proposer {
+            reward = s.v6.pot / r.pot_parts;
+            s.v6.pot -= reward;
+        }
         // after the genesis there is no time to count from
-        let since = match s.v5.time {
+        let since = match s.v6.time {
             0 => 0,
             before => time.saturating_sub(before),
         };
-        s.v5.gap = since.min(r.max_paid_ms);
-        s.v5.time = time;
-        let marks = &mut s.v5.marks;
+        s.v6.pot += since.min(r.max_paid_ms) * r.reward_per_ms;
+        s.v6.time = time;
+        let marks = &mut s.v6.marks;
         if marks.last().is_none_or(|m| time >= m.1 + MARK_MS) {
             marks.push((height, time));
         }

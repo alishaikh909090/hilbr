@@ -1,4 +1,4 @@
-//! What only protocol 5 has (docs/PROTOCOL_SPEC.md §17), each time beside what protocol 3 does.
+//! What only protocol 6 has (docs/PROTOCOL_SPEC.md §17), each time beside what protocol 3 does.
 use super::contract_tests::*;
 use crate::chain::*;
 use crate::crypto::*;
@@ -65,11 +65,11 @@ impl Four {
 }
 
 /// F62. Up to protocol 3 the hash of a block chooses the next leader, and the leader chooses the hash: with another time in the header, of which it has
-/// thousands. Here a validator with a tenth of the stake leads every block from the first one that is its turn. Under protocol 5 it gets its tenth.
+/// thousands. Here a validator with a tenth of the stake leads every block from the first one that is its turn. Under protocol 6 it gets its tenth.
 #[test]
 fn a_leader_cannot_choose_the_next_one() {
     let mut led = [0, 0];
-    for (i, protocol) in [3, 5].into_iter().enumerate() {
+    for (i, protocol) in [3, 6].into_iter().enumerate() {
         let mut n = Four::new(protocol, [100_000, 300_000, 300_000, 300_000]);
         let cheat = n.vals[0].address();
         let mut time = NOW;
@@ -133,25 +133,27 @@ fn a_leader_cannot_choose_the_next_one() {
     assert_eq!(led[0], 60, "protocol 3: every single block");
     assert!(
         (5..=7).contains(&led[1]),
-        "protocol 5: a tenth, but {}",
+        "protocol 6: a tenth, but {}",
         led[1]
     );
 }
 
-/// The new coins are for the time that went by, whoever leads and however many blocks there are.
+/// The new coins are for the time that went by, whoever leads and however many blocks there are. They go through the pot.
 #[test]
 fn the_reward_is_for_time() {
-    let minted = |every: u64| {
-        let mut n = Four::new(5, [100_000; 4]);
-        for t in (0..=120_000).step_by(every as usize) {
+    let run = |every: u64, until: u64| {
+        let mut n = Four::new(6, [100_000; 4]);
+        for t in (0..=until).step_by(every as usize) {
+            let had = n.c.state.v6.pot;
+            let minted = n.c.state.minted;
             n.block(&[], NOW + t);
+            assert_eq!(n.c.state.minted - minted, had / 1000, "a thousandth");
         }
-        n.block(&[], NOW + 120_000); // pays for the last stretch
-        n.c.state.minted
+        (n.c.state.minted, n.c.state.v6.pot)
     };
-    let want = 120 * 30 * COIN;
     for every in [1_000, 2_500, 30_000, 60_000] {
-        assert_eq!(minted(every), want, "a block every {every} ms");
+        let (minted, pot) = run(every, 120_000);
+        assert_eq!(minted + pot, 120 * 30 * COIN, "a block every {every} ms");
     }
     // protocol 3 makes thirty times as many for the same two minutes
     let old = |every: u64| {
@@ -162,15 +164,14 @@ fn the_reward_is_for_time() {
     assert_eq!((old(1_000), old(30_000)), (120_000, 4_000));
 
     // a chain that stood still for ten days gets one minute of it
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
+    let both = |n: &Four| n.c.state.minted + n.c.state.v6.pot;
     n.block(&[], NOW);
-    assert_eq!(n.c.state.minted, 0, "the time since 1970 is not paid");
+    assert_eq!(both(&n), 0, "the time since 1970 is not paid");
     n.block(&[], NOW + 864_000_000);
-    assert_eq!(n.c.state.minted, 0);
+    assert_eq!(both(&n), 60 * 30 * COIN);
     n.block(&[], NOW + 864_000_500);
-    assert_eq!(n.c.state.minted, 60 * 30 * COIN);
-    n.block(&[], NOW + 864_000_500);
-    assert_eq!(n.c.state.minted, (60_000 + 500) * 30_000);
+    assert_eq!(both(&n), (60_000 + 500) * 30_000);
 
     // what a leader gets does not depend on the time it writes itself, and time does not go back
     let gets = |time: u64| {
@@ -188,7 +189,7 @@ fn the_reward_is_for_time() {
 /// Delegators get their share of it as before (`invariants` counts every coin after every block).
 #[test]
 fn delegators_share_the_reward_for_time() {
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     let (user, v0) = (n.user.address(), n.vals[0].address());
     let small = TxKind::Delegate {
         validator: v0,
@@ -208,16 +209,21 @@ fn delegators_share_the_reward_for_time() {
         COIN,
     );
     n.block(&[t], NOW);
-    let mut led = 0;
+    let (mut led, mut made) = (0, 0);
     for i in 1..=50 {
-        led += (i > 1 && n.leader() == v0) as u64;
+        let ours = n.leader() == v0;
+        let had = n.c.state.minted;
         n.block(&[], NOW + i * 1_000);
+        if ours {
+            led += 1;
+            made += n.c.state.minted - had;
+        }
     }
-    // half of v0's stake is the user's: half of 30 coins for each block v0 led, minus a tenth
+    // half of v0's stake is the user's: half of what v0's blocks made, minus a tenth
     let owed = n.c.state.pending_reward(&v0, &user);
     assert!(
-        owed.abs_diff(led * 13_500_000) <= led,
-        "{owed} for {led} blocks"
+        made > 0 && owed.abs_diff(made * 9 / 20) <= 2 * led,
+        "{owed} of {made} for {led} blocks"
     );
     assert!(
         (19..=21).contains(&led),
@@ -232,7 +238,7 @@ fn delegators_share_the_reward_for_time() {
 /// A leader cannot carry transactions for less than the lowest fee, its own included.
 #[test]
 fn the_lowest_fee_is_a_rule() {
-    for (protocol, fee, ok) in [(3, 0, true), (5, 99_999, false), (5, 100_000, true)] {
+    for (protocol, fee, ok) in [(3, 0, true), (6, 99_999, false), (6, 100_000, true)] {
         let n = Four::new(protocol, [100_000; 4]);
         let t = n.tx(
             &n.user,
@@ -252,7 +258,7 @@ fn the_lowest_fee_is_a_rule() {
             assert!(matches!(n.c.validate_proposal(&b), Err(Reject::FeeTooLow)));
         }
     }
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     // gas and the lowest fee are not added; the higher one counts
     let call = |gas| TxKind::Call {
         contract: [1; 32],
@@ -327,7 +333,7 @@ fn the_lowest_fee_is_a_rule() {
 /// Stakes are counted in millionths too.
 #[test]
 fn a_validator_needs_ten_thousand_coins() {
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     let user = n.user.address();
     for (amount, active) in [(10_000 * COIN - 1, false), (1, true)] {
         let t = n.tx(&n.user, TxKind::Stake { amount }, COIN);
@@ -335,12 +341,12 @@ fn a_validator_needs_ten_thousand_coins() {
         assert_eq!(n.c.state.is_active(&user), active);
     }
     assert_eq!(
-        n.c.state.v5.turns.len(),
+        n.c.state.v6.turns.len(),
         4,
         "its first turn is counted from the next block on"
     );
     n.block(&[], NOW);
-    assert_eq!(n.c.state.v5.turns.len(), 5);
+    assert_eq!(n.c.state.v6.turns.len(), 5);
 }
 
 /// Contracts can ask for the time, in a call, in a call from another contract, and in a view.
@@ -372,7 +378,7 @@ fn contracts_know_the_time() {
         n.block(&[t], time);
         (at, n.c.state.v3.receipts[0].clone())
     };
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     let (c, r) = deploy(&mut n, &clock, NOW);
     assert!(r.ok, "{}", r.error);
     let (a, r) = deploy(&mut n, &ask, NOW);
@@ -426,9 +432,9 @@ fn reading_is_paid_by_the_byte() {
         [0, 10, 10_000, 60_000].map(|cap| cost(0, cap) - nothing)
     };
     assert_eq!(costs(3), [0, 10, 10_000, 10_000]);
-    assert_eq!(costs(5), [20_000; 4]);
+    assert_eq!(costs(6), [20_000; 4]);
     // too little gas for the bytes: the read fails, and all of the gas is used
-    let mut n = Net::new(5);
+    let mut n = Net::new(6);
     let (c, _) = n.deploy(0, &code, b"");
     let all = |gas| {
         let kind = TxKind::Call {
@@ -477,7 +483,7 @@ fn calls_cost_twice_as_much() {
         ("(call $f)", 3),
         ("(call_indirect (type $t) (i32.const 0))", 6),
     ] {
-        assert_eq!(used(5, body), used(3, body) + 1000 * more, "{body}");
+        assert_eq!(used(6, body), used(3, body) + 1000 * more, "{body}");
     }
 }
 
@@ -506,7 +512,7 @@ fn a_caller_learns_why() {
         (func (export "fine"))
         (func (export "spin") (loop (br 0))))"#
     ));
-    for protocol in [3, 5] {
+    for protocol in [3, 6] {
         let mut n = Net::new(protocol);
         let (a, _) = n.deploy(0, &ask, b"");
         let (b, r) = n.deploy(0, &bad, b"");
@@ -524,10 +530,10 @@ fn a_caller_learns_why() {
             ("init", "no such method"),
             ("fine", ""),
         ] {
-            assert_eq!(hears(&b, method), if protocol == 5 { why } else { "" });
+            assert_eq!(hears(&b, method), if protocol == 6 { why } else { "" });
         }
         let cut = hears(&b, "long");
-        if protocol == 5 {
+        if protocol == 6 {
             assert_eq!(
                 cut,
                 format!("abort: {}", "€".repeat(83)),
@@ -544,7 +550,7 @@ fn a_caller_learns_why() {
     }
 }
 
-/// The older protocols' states are encoded as `derive` did it before protocol 5 came; every state survives the way to a file and back.
+/// The older protocols' states are encoded as `derive` did it before protocol 6 came; every state survives the way to a file and back.
 #[test]
 fn states_are_encoded_as_before() {
     #[derive(serde::Serialize)]
@@ -559,7 +565,7 @@ fn states_are_encoded_as_before() {
         v2: &'a StateV2,
         v3: &'a StateV3,
     }
-    for protocol in [1, 2, 3, 5] {
+    for protocol in [1, 2, 3, 6] {
         let mut n = Four::new(protocol, [100_000; 4]);
         let coin = rules(protocol).coin;
         let t = n.tx(
@@ -591,7 +597,7 @@ fn states_are_encoded_as_before() {
         };
         let old = crate::codec::to_vec(&old).unwrap();
         assert_eq!(bytes[..old.len()], old);
-        assert_eq!(bytes.len() > old.len(), protocol == 5);
+        assert_eq!(bytes.len() > old.len(), protocol == 6);
         let back: State = crate::codec::from_slice(&bytes).unwrap();
         assert_eq!(&back, s);
         assert_eq!(state_root(&back), state_root(s));
@@ -602,19 +608,19 @@ fn states_are_encoded_as_before() {
         // the part of the state root that is not in the trees
         let rest = rest_v3(s);
         let r = rest_from_bytes(&rest).unwrap();
-        assert_eq!((r.minted, r.protocol, &r.v5), (s.minted, protocol, &s.v5));
+        assert_eq!((r.minted, r.protocol, &r.v6), (s.minted, protocol, &s.v6));
         assert_eq!(rest_v3(&r), rest);
         for cut in [0, rest.len() / 2, rest.len() - 1] {
             assert!(rest_from_bytes(&rest[..cut]).is_none());
         }
         assert!(rest_from_bytes(&[&rest[..], &[0]].concat()).is_none());
         // the time and whose turn it is are committed to
-        if protocol == 5 {
+        if protocol == 6 {
             let root = state_root(s);
             for change in [
-                |s: &mut State| s.v5.time += 1,
-                |s: &mut State| s.v5.gap += 1,
-                |s: &mut State| s.v5.turns[0].1 += 1,
+                |s: &mut State| s.v6.time += 1,
+                |s: &mut State| s.v6.pot += 1,
+                |s: &mut State| s.v6.turns[0].1 += 1,
             ] {
                 let mut t = s.clone();
                 change(&mut t);
@@ -647,7 +653,7 @@ fn put(key: u8, len: u32) -> Vec<u8> {
 /// Who stores something leaves a deposit for as long as it is there, and gets it back whoever removes it.
 #[test]
 fn storing_takes_a_deposit() {
-    let mut n = Net::new(5);
+    let mut n = Net::new(6);
     let (c, r) = n.deploy(0, &shelf(), b"");
     assert!(r.ok, "{}", r.error);
     let free = |n: &Net| [0, 1, 2].map(|u| n.c.state.acct(&n.addr(u)).balance);
@@ -691,11 +697,11 @@ fn storing_takes_a_deposit() {
     // whoever removes it
     assert_eq!(go(&mut n, 2, "del", &[1], true), [0, of(41), 0]);
     assert_eq!(go(&mut n, 2, "del", &[1], true), [0, 0, 0]);
-    assert_eq!(n.c.state.v5.deposits, 0);
+    assert_eq!(n.c.state.v6.deposits, 0);
     // an empty value has one, too
     assert_eq!(go(&mut n, 2, "put", &put(0, 0), true), [0, 0, -of(0)]);
     assert_eq!(n.view(&c, "get", &[0]).ret, 0u32.to_le_bytes());
-    assert_eq!(n.c.state.v5.deposits, of(0) as u64);
+    assert_eq!(n.c.state.v6.deposits, of(0) as u64);
     // protocol 3 keeps nothing
     let mut n = Net::new(3);
     let (c, _) = n.deploy(0, &shelf(), b"");
@@ -707,7 +713,7 @@ fn storing_takes_a_deposit() {
 /// Without enough coins for the deposit the call fails like any other: the fee is paid and nothing else happens.
 #[test]
 fn no_deposit_no_storage() {
-    let mut n = Net::new(5);
+    let mut n = Net::new(6);
     let (c, _) = n.deploy(0, &shelf(), b"");
     let most = 65 * COIN / 1000 + 16_000 * COIN / 1000;
     let have = n.c.state.acct(&n.addr(1)).balance;
@@ -737,7 +743,7 @@ fn no_deposit_no_storage() {
     assert_eq!((r.events.len(), r.ret.len()), (0, 0));
     assert_eq!(n.c.state.v3.storage.root(), root);
     assert_eq!(n.c.state.acct(&n.addr(1)).balance, most - 1);
-    assert_eq!(n.c.state.v5.deposits, 0);
+    assert_eq!(n.c.state.v6.deposits, 0);
     let trial = ViewSnapshot::of(&n.c.state, n.c.height())
         .trial(&c, "put", put(1, 16_000), n.addr(1), 0)
         .unwrap();
@@ -747,7 +753,7 @@ fn no_deposit_no_storage() {
 /// What a call can take as a deposit has a limit that its sender signs: ten times the fee, because writing costs gas.
 #[test]
 fn a_deposit_is_at_most_ten_fees() {
-    let r = rules(5);
+    let r = rules(6);
     for key in [1, vm::MAX_KEY_BYTES] {
         for value in [0, 1, 1000, vm::MAX_VALUE_BYTES] {
             let gas = vm::GAS_STORAGE_WRITE + (key + value) as u64 * vm::GAS_STORAGE_BYTE;
@@ -761,7 +767,7 @@ fn a_deposit_is_at_most_ten_fees() {
 #[test]
 fn waits_count_time() {
     let day = crate::rules::DAY;
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     let val = n.vals[0].address();
     let t = n.tx(
         &n.user,
@@ -805,7 +811,7 @@ fn waits_count_time() {
 /// The queue of coins on their way back is hashed with every block: nobody can fill it with little.
 #[test]
 fn nothing_small_is_taken_out() {
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     let val = n.vals[0].address();
     let t = n.tx(
         &n.user,
@@ -856,11 +862,20 @@ fn nothing_small_is_taken_out() {
         COIN,
     );
     n.block(&[t], NOW);
-    // all of it can be less than the least, after a penalty or a small stake
-    let t = n.tx(&n.user, TxKind::Stake { amount: 7 }, COIN);
+    // all of it can be less than the least, after a penalty
+    let user = n.user.address();
+    let t = n.tx(
+        &n.user,
+        TxKind::Stake {
+            amount: 5_000 * COIN,
+        },
+        COIN,
+    );
     n.block(&[t], NOW);
+    let mut state = n.c.state.clone();
+    state.validators.get_mut(&user).unwrap().stake = 7;
     let t = n.tx(&n.user, TxKind::Unstake { amount: 7 }, COIN);
-    n.block(&[t], NOW);
+    apply_tx(&mut state, &t, CID, &n.vals[0].address(), 9).unwrap();
     // up to protocol 3 any amount goes
     let mut n = Four::new(3, [100_000; 4]);
     for kind in [TxKind::Stake { amount: 10 }, TxKind::Unstake { amount: 3 }] {
@@ -890,7 +905,7 @@ fn caught(n: &Four, height: u64) -> Tx {
 #[test]
 fn nobody_gets_away_with_the_stake() {
     let hour = 3_600_000;
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     n.fund(2, NOW);
     n.block(&[], NOW + hour / 2);
     let t = n.tx(
@@ -936,7 +951,7 @@ fn evidence_and_coins_agree() {
             .wrapping_add(1442695040888963407);
         (seed >> 33) % n
     };
-    let mut s = Four::new(5, [100_000; 4]).c.state;
+    let mut s = Four::new(6, [100_000; 4]).c.state;
     let who = *s.validators.keys().next().unwrap();
     let (mut time, mut times) = (NOW, vec![0]);
     for h in 1..3000u64 {
@@ -947,7 +962,7 @@ fn evidence_and_coins_agree() {
         };
         begin_block(&mut s, h, &[], &[], &who, time).unwrap();
         times.push(time);
-        assert!(s.v5.marks.len() <= 7 * 24 + 2, "{}", s.v5.marks.len());
+        assert!(s.v6.marks.len() <= 7 * 24 + 2, "{}", s.v6.marks.len());
         assert!(!s.punishable(h + 1, h) && s.punishable(h, h));
         for _ in 0..20 {
             let signed = h - rnd(h.min(400));
@@ -964,7 +979,7 @@ fn evidence_and_coins_agree() {
 /// Jail is ten minutes, not fifteen blocks.
 #[test]
 fn jail_counts_time() {
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     n.block(&[], NOW);
     let bad = n.vals[3].address();
     let mut time = NOW;
@@ -986,15 +1001,15 @@ fn jail_counts_time() {
     assert!(back(&n, time + 600_000).is_empty());
 }
 
-/// A chain of the first draft is not opened, and its rules are not mistaken for these.
+/// A chain of the drafts is not opened, and its rules are not mistaken for these.
 #[test]
-fn the_first_draft_is_refused() {
+fn the_drafts_are_refused() {
     let g = Genesis {
         chain_id: CID,
         validators: vec![],
         alloc: vec![],
     };
-    for (protocol, ok) in [(2, true), (3, true), (4, false), (5, true), (6, false)] {
+    for (protocol, ok) in [(3, true), (4, false), (5, false), (6, true), (7, false)] {
         let read = genesis_from_bytes(&genesis_to_bytes(&g, protocol));
         assert_eq!(read.map(|r| r.1), ok.then_some(protocol));
     }
@@ -1003,7 +1018,7 @@ fn the_first_draft_is_refused() {
 /// The marks: the first block of every hour, an hour after the last one to the millisecond.
 #[test]
 fn a_mark_every_hour() {
-    let mut n = Four::new(5, [100_000; 4]);
+    let mut n = Four::new(6, [100_000; 4]);
     for t in [
         0,
         1,
@@ -1015,7 +1030,7 @@ fn a_mark_every_hour() {
     ] {
         n.block(&[], NOW + t);
     }
-    let marks: Vec<_> = (n.c.state.v5.marks.iter())
+    let marks: Vec<_> = (n.c.state.v6.marks.iter())
         .map(|m| (m.0, m.1 - NOW))
         .collect();
     assert_eq!(marks, [(1, 0), (4, MARK_MS), (6, 2 * MARK_MS + 5)]);
@@ -1031,7 +1046,7 @@ fn one_entry_has_one_deposit() {
         (func $put (param i32) (if (call $c (i32.const 0) (i32.const 100) (i32.const 3) (local.get 0) (i32.const 5) (i64.const 0) (i64.const 0)) (then unreachable)))
         (func (export "go") (call $i (i32.const 0)) (call $put (i32.const 200)) (call $put (i32.const 210))))"#,
     );
-    let mut n = Net::new(5);
+    let mut n = Net::new(6);
     let (shelf, _) = n.deploy(0, &shelf(), b"");
     let (twice, r) = n.deploy(0, &twice, b"");
     assert!(r.ok, "{}", r.error);
@@ -1043,8 +1058,103 @@ fn one_entry_has_one_deposit() {
         let kept = crate::demo::deposits(&n.c.state);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[&n.addr(u)], (64 + 1 + len) * COIN / 1000);
-        assert_eq!(n.c.state.v5.deposits, kept[&n.addr(u)]);
+        assert_eq!(n.c.state.v6.deposits, kept[&n.addr(u)]);
         assert_eq!(n.balance(&n.addr(u)), start() - FEE);
         assert_eq!(n.balance(&n.addr(1)), start() - FEE);
     }
+}
+
+/// A state of ten validators with equal stakes, and what it has after `blocks` blocks a second apart. `ahead`: how far each leader sets its clock ahead.
+/// `away`: whom somebody keeps from its turn; the next in address order makes the block.
+fn ten(
+    blocks: u64,
+    ahead: impl Fn(usize) -> u64,
+    away: impl Fn(usize) -> bool,
+) -> (State, Vec<Address>) {
+    let vals: Vec<Keypair> = (0..10).map(|i| Keypair::from_seed(&[i + 1; 32])).collect();
+    let g = Genesis {
+        chain_id: CID,
+        validators: vals
+            .iter()
+            .map(|v| (v.pk.clone(), 100_000 * COIN))
+            .collect(),
+        alloc: vec![],
+    };
+    let mut s = Chain::from_genesis_protocol(&g, 6).state;
+    let all: Vec<Address> = s.active_set().iter().map(|x| x.0).collect();
+    let votes: Vec<Vote> = (all.iter())
+        .map(|a| Vote {
+            validator: *a,
+            round: 0,
+            sig: vec![],
+        })
+        .collect();
+    let (mut time, mut start) = (NOW, 0);
+    for h in 1..=blocks {
+        let first = crate::turns::next(&s.active_set(), &s.v6.turns).1;
+        let mut i = all.iter().position(|a| *a == first).unwrap();
+        if away(i) {
+            i = (i + 1) % 10;
+        }
+        time = time.max(NOW + h * 1000 + ahead(i));
+        let voters = s.active_set();
+        begin_block(&mut s, h, &votes, &voters, &all[i], time).unwrap();
+        if h == 1 {
+            start = time;
+        }
+        // nothing is lost: what was not paid yet is in the pot
+        assert_eq!(s.minted + s.v6.pot, (time - start) * 30_000);
+    }
+    (s, all)
+}
+
+/// F78. The draft before paid a leader for the time between the two blocks before its own. Two of ten validators whose turns follow each other, the first
+/// with its clock 15 s ahead, took 99.8% of all new coins. Out of the pot they get a fifth.
+#[test]
+fn clocks_ahead_earn_nothing() {
+    let (s, all) = ten(20_000, |i| if i == 3 { 15_000 } else { 0 }, |_| false);
+    let part = |i: usize| s.acct(&all[i]).balance as f64 / s.minted as f64;
+    for i in 0..10 {
+        assert!((part(i) - 0.1).abs() < 0.002, "{i}: {}", part(i));
+    }
+}
+
+/// Whoever makes a block in place of the one whose turn it was gets its fees and none of the new coins; those stay in the pot, for all.
+#[test]
+fn nobody_earns_by_keeping_others_away() {
+    let (s, all) = ten(20_000, |_| 0, |i| i == 5);
+    let (fair, _) = ten(20_000, |_| 0, |_| false);
+    let coins = |s: &State, i: usize| s.acct(&all[i]).balance as f64 / COIN as f64;
+    assert_eq!(coins(&s, 5), 0.0);
+    // the one after it, which made all its blocks, has no more than the others
+    assert!((coins(&s, 6) / coins(&s, 2) - 1.0).abs() < 0.01);
+    assert_eq!(s.minted + s.v6.pot, fair.minted + fair.v6.pot);
+}
+
+/// F79. Up to the draft before, a millionth of a coin was enough to be on the list of validators.
+#[test]
+fn a_validator_needs_a_stake_of_its_own() {
+    let mut n = Four::new(6, [100_000; 4]);
+    let stake = |n: &Four, amount| n.tx(&n.user, TxKind::Stake { amount }, COIN);
+    for amount in [1, 5_000 * COIN - 1] {
+        let (_, d) = n.made(&[stake(&n, amount)], NOW);
+        assert!(matches!(d[0].1, Reject::StakeTooSmall));
+    }
+    n.block(&[stake(&n, 5_000 * COIN)], NOW);
+    n.block(&[stake(&n, 1)], NOW); // more to what is there
+    // others' coins do not count
+    let (from, amount) = (n.vals[0].address(), 100_000 * COIN);
+    n.fund(0, NOW);
+    let out = n.tx(&n.vals[0], TxKind::Unstake { amount }, COIN);
+    let to = TxKind::Delegate {
+        validator: from,
+        amount: 50_000 * COIN,
+    };
+    let to = n.tx(&n.user, to, COIN);
+    n.block(&[out, to], NOW);
+    let (_, d) = n.made(
+        &[n.tx(&n.vals[0], TxKind::Stake { amount: COIN }, COIN)],
+        NOW,
+    );
+    assert!(matches!(d[0].1, Reject::StakeTooSmall));
 }

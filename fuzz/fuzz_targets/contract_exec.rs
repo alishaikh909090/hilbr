@@ -1,4 +1,4 @@
-//! Contracts (protocol 3, and 5 for inputs of odd length) under hostile input: arbitrary WebAssembly deployed and called, and
+//! Contracts (protocol 3, and 6 for inputs of odd length) under hostile input: arbitrary WebAssembly deployed and called, and
 //! random call sequences against the example contracts (counter, token, piggy bank, and a dripper
 //! that calls the token). Signatures are
 //! skipped (`apply_tx_sig_checked`): the target is the VM and the accounting around it.
@@ -64,19 +64,19 @@ struct Fixture {
     exchange: Address,
 }
 
-/// The protocol of this run: 3, or 5 for inputs of odd length.
+/// The protocol of this run: 3, or 6 for inputs of odd length.
 static PROTOCOL: AtomicU32 = AtomicU32::new(3);
 
-/// `fee` as under protocol 3. Under protocol 5 calls get twice the gas, since much costs up to twice as much, and pay for it.
+/// `fee` as under protocol 3. Under protocol 6 calls get twice the gas, since much costs up to twice as much, and pay for it.
 fn tx(k: &Keypair, nonce: u64, mut kind: TxKind, mut fee: u64) -> Tx {
-    if PROTOCOL.load(Relaxed) == 5 {
+    if PROTOCOL.load(Relaxed) == 6 {
         let mut bought = 0;
         if let TxKind::Call { gas, .. } | TxKind::Deploy { gas, .. } | TxKind::Upgrade { gas, .. } = &mut kind {
             fee -= vm::gas_fee(*gas).min(fee);
             *gas = (*gas * 2).min(vm::MAX_TX_GAS);
             bought = *gas;
         }
-        fee += rules(5).gas_fee(bought);
+        fee += rules(6).gas_fee(bought);
     }
     Tx {
         body: TxBody {
@@ -95,7 +95,7 @@ fn tx(k: &Keypair, nonce: u64, mut kind: TxKind, mut fee: u64) -> Tx {
 fn fixture() -> &'static Fixture {
     static F: [OnceLock<Fixture>; 2] = [const { OnceLock::new() }; 2];
     let protocol = PROTOCOL.load(Relaxed);
-    F[(protocol == 5) as usize].get_or_init(|| {
+    F[(protocol == 6) as usize].get_or_init(|| {
         let coin = rules(protocol).coin;
         let keys: Vec<Keypair> = (0..6u8).map(|i| Keypair::from_seed(&[i + 1; 32])).collect();
         let g = Genesis {
@@ -274,12 +274,12 @@ fn check_at(f: &Fixture, s: &mut State, t: &Tx, height: u64) {
     assert_eq!(f.supply + s.minted - s.burned, s.supply(), "supply conservation");
     let entries = s.v3.storage.iter().flat_map(|(_, st)| st.iter().map(|(k, v)| (k.len(), v.len())).collect::<Vec<_>>());
     let deposits: u64 = entries.map(|(k, v)| (k + v + 32) as u64 * s.rules().deposit_per_byte).sum();
-    assert_eq!(s.v5.deposits, deposits, "deposits are not what the entries take");
+    assert_eq!(s.v6.deposits, deposits, "deposits are not what the entries take");
     let fresh: State = qchain::codec::from_slice(&qchain::codec::to_vec(&*s).unwrap()).unwrap();
     assert_eq!(state_root(&fresh), state_root(s), "incremental state root");
 }
 
-/// What a contract keeps, without whose deposit is kept for it (protocol 5).
+/// What a contract keeps, without whose deposit is kept for it (protocol 6).
 fn stored(s: &State, c: &Address) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
     let st = s.v3.storage.get(c).unwrap_or_default();
     st.iter().map(|(k, v)| (k.clone(), vm::kept(s.rules(), v).1.to_vec())).collect()
@@ -547,7 +547,7 @@ fn standard(f: &Fixture, mut r: R) {
 }
 
 fuzz_target!(|data: &[u8]| {
-    PROTOCOL.store(3 + (data.len() & 1) as u32, Relaxed);
+    PROTOCOL.store(3 + 3 * (data.len() & 1) as u32, Relaxed);
     let f = fixture();
     let mut s = f.state.clone();
     let mut r = R(data);

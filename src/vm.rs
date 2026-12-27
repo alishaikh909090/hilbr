@@ -1,4 +1,4 @@
-//! Protocols 3 and 5: smart contracts. The numbers here are those of protocol 3; where protocol 5 has others they are in `rules`.
+//! Protocols 3 and 5: smart contracts. The numbers here are those of protocol 3; where protocol 6 has others they are in `rules`.
 //!
 //! A contract is a WebAssembly module run by the wasmi interpreter. Everything that decides the
 //! outcome of a contract transaction is a consensus rule, so:
@@ -183,7 +183,7 @@ impl At {
     pub fn new(s: &crate::chain::State, height: u64) -> At {
         At {
             height,
-            time: s.v5.time / 1000,
+            time: s.v6.time / 1000,
             rules: s.rules(),
         }
     }
@@ -267,7 +267,7 @@ impl World {
     pub fn deltas(&self) -> &BTreeMap<Address, i128> {
         &self.totals
     }
-    /// Protocol 5: what the entries that this transaction wrote or removed change in deposits. Whom it gives how much back (or, below zero, takes from),
+    /// Protocol 6: what the entries that this transaction wrote or removed change in deposits. Whom it gives how much back (or, below zero, takes from),
     /// and by how much all deposits together grow.
     pub fn deposits(&self) -> (BTreeMap<Address, i128>, i128) {
         let (mut net, mut held) = (BTreeMap::<Address, i128>::new(), 0);
@@ -368,7 +368,7 @@ struct Host {
     undo: Vec<(Vec<u8>, Option<Vec<u8>>)>,
     written: BTreeSet<Vec<u8>>,
     ret: Vec<u8>,
-    /// return value of the last contract this one called; if that failed, why (protocol 5)
+    /// return value of the last contract this one called; if that failed, why (protocol 6)
     last_return: Vec<u8>,
     /// Why a host function stopped the call (our own message, recorded in the receipt).
     fault: Option<String>,
@@ -498,7 +498,7 @@ fn mutating(c: &mut Caller<'_, Host>) -> Result<(), Error> {
     Ok(())
 }
 
-/// What a stored entry says: whose deposit is kept for it (from protocol 5 on the first 32 bytes), and the contract's value.
+/// What a stored entry says: whose deposit is kept for it (from protocol 6 on the first 32 bytes), and the contract's value.
 pub fn kept<'a>(r: &Rules, stored: &'a [u8]) -> (Option<Address>, &'a [u8]) {
     if r.deposit_per_byte == 0 {
         return (None, stored);

@@ -45,7 +45,7 @@ Check (Until 400 { Test-Path "$A\chain-invite.txt" }) 'an invitation with a link
 Start-Sleep 2; Carry
 Check (Until 120 { (Height 8720) -ge 3 -and (Height 8732) -ge 3 }) "blocks on both sides: $(Height 8720), $(Height 8732)"
 $s = Invoke-RestMethod -TimeoutSec 5 'http://127.0.0.1:8720/api/status'
-Check ($s.protocol -eq 5 -and $s.chain_id -eq 20270101) "protocol $($s.protocol), chain $($s.chain_id)"
+Check ($s.protocol -eq 6 -and $s.chain_id -eq 20270101) "protocol $($s.protocol), chain $($s.chain_id)"
 Check (Until 150 { Has $LogA 'is ghante' }) 'a line for the hour, after 100 payments'
 Check (-not (Has $LogA 'poori final nahi')) 'all of them final'
 

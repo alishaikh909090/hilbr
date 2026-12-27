@@ -997,7 +997,7 @@ pub fn equivocate_proposal(dir: &Path, node: &str, other: Option<&str>, key: &st
             _ => unreachable!(),
         };
     let h = height + 1;
-    let rounds: Vec<u32> = if protocol >= 5 {
+    let rounds: Vec<u32> = if protocol >= 6 {
         // whose turn it is stands in the state, which a client does not have: one of these rounds is ours, and proposals for the others are ignored
         (1..=active.len() as u32).collect()
     } else {

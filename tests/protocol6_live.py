@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""The draft of protocol 5 on a live network of four validators with unequal stakes, checked against a second implementation of its rules, written here
+"""The draft of protocol 6 on a live network of four validators with unequal stakes, checked against a second implementation of its rules, written here
 from docs/PROTOCOL_SPEC.md §17 and not from the Rust code:
   - who leads round 0 of each block (§17.8), from the stakes alone;
   - how many new coins there are (§17.4), from the blocks' times alone, and that all coins add up;
   - that a transaction below the lowest fee is refused (§17.2), and what the API says about the coin (§17.1);
   - the deposits for what contracts store (§17.9): whose, how much, and what comes back;
-  - that a stop of the network is paid for one minute at most is a unit test (src/protocol5_tests.rs): it would take too long here.
-usage: python3 tests/protocol5_live.py      (ports 9660 to 9663 and 8660; about two minutes)"""
+  - that a stop of the network is paid for one minute at most is a unit test (src/protocol6_tests.rs): it would take too long here.
+usage: python3 tests/protocol6_live.py      (ports 9660 to 9663 and 8660; about two minutes)"""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.environ.get("B", ROOT + "/target/release/qchain")
 COIN, PER_MS, MAX_MS = 1_000_000, 30_000, 60_000
-D = tempfile.mkdtemp(prefix="qchain-p5-")
+D = tempfile.mkdtemp(prefix="qchain-p6-")
 bad = 0
 
 def api(p): return json.load(urllib.request.urlopen("http://127.0.0.1:8660/api/" + p, timeout=10))
@@ -39,7 +39,7 @@ def next_leader(stakes, credit):
 
 nodes = []
 try:
-    print(cli("init", "--plaintext", "--protocol", "5", "--validators", "4", "--wallets", "alice,bob").splitlines()[0])
+    print(cli("init", "--plaintext", "--protocol", "6", "--validators", "4", "--wallets", "alice,bob").splitlines()[0])
     env = {**os.environ, "QCHAIN_IDLE_BLOCK_MS": "1500"}
     for i in range(4):
         more = ["--http", "127.0.0.1:8660"] if i == 0 else ["--seeds", "127.0.0.1:9660"]
@@ -78,9 +78,16 @@ try:
     first = sum(b["round"] == 0 for b in blocks)
     check("every leader is the one the stakes say", not wrong and first > 0.9 * len(blocks), f"{first} of {len(blocks)} blocks in round 0, wrong at {wrong[:5]}")
     print("   turns:", ", ".join(f"{led[v]} for {stakes[v] / COIN:,.6g}" for v in vals))
-    times = [b["time"] for b in blocks]
-    paid = sum(min(b - a, MAX_MS) for a, b in zip(times[:-1], times[1:-1])) * PER_MS
-    check("the new coins are for the time between the blocks", st["minted"] == paid, f"{st['minted'] / COIN:,.3f} coins for {(times[-2] - times[0]) / 1000:.1f} s")
+    # new coins gather in a pot, and each block pays a thousandth of what was in it to the one whose turn it was
+    pot = paid = before = 0
+    for b in blocks:
+        turn = b["round"] % len(vals) == 0
+        now = pot // 1000 if turn else 0
+        paid += now
+        pot += (min(b["time"] - before, MAX_MS) * PER_MS if before else 0) - now
+        before = b["time"]
+    check("the new coins are for the time between the blocks", st["minted"] == paid > 0 and paid + pot == sum(min(y["time"] - x["time"], MAX_MS) for x, y in zip(blocks, blocks[1:])) * PER_MS,
+          f"{paid / COIN:,.3f} coins paid, {pot / COIN:,.0f} in the pot")
     check("all coins add up", st["supply"] == (4 * 100_000 + 2 * 1_000_000) * COIN + st["minted"] - st["burned"])
     BOB = [t["kind"]["to"] for b in blocks for t in b["transactions"] if t["kind"]["type"] == "transfer"][0]
     got = api("account/" + BOB)
@@ -104,5 +111,5 @@ finally:
     for n in nodes: n.kill()
     for n in nodes: n.wait()
     shutil.rmtree(D)
-print("PROTOCOL 5 LIVE: " + ("ALL PASS" if not bad else "FAILED"))
+print("PROTOCOL 6 LIVE: " + ("ALL PASS" if not bad else "FAILED"))
 sys.exit(bad > 0)

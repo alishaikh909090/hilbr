@@ -1,4 +1,4 @@
-# One chain of the new rules (protocol 5, a draft) on two laptops for some days (started by duo-chain.bat). Two validators here, two at the friend's;
+# One chain of the new rules (protocol 6, a draft) on two laptops for some days (started by duo-chain.bat). Two validators here, two at the friend's;
 # every block needs votes from both sides, so the chain rests while one laptop is off and goes on when both are there again.
 #  First time: makes keys here, packs qchain-chain-friend.zip, waits for the friend's public keys, makes the chain in duo-chain\net.
 #  Every later time: goes on with the same chain. The link of the tunnel is a new one each time, so the friend needs the new chain-invite.txt.
@@ -81,8 +81,8 @@ if (-not (Test-Path (Join-Path $Net 'genesis.bin'))) {
     $keys[1] | Set-Content -Encoding ascii (Join-Path $D 'friend2.pub')
     $keys[2] | Set-Content -Encoding ascii (Join-Path $D 'friend3.pub')
     $pubs = @((Join-Path $K 'val0.pub'), (Join-Path $K 'val1.pub'), (Join-Path $D 'friend2.pub'), (Join-Path $D 'friend3.pub')) -join ','
-    if ((C "init --plaintext --dir `"$Net`" --pubkeys `"$pubs`" --wallets alice,bob,faucet --chain-id 20270101 --protocol 5") -ne 0) { throw "init: $($script:Out)" }
-    Say 'nayi chain ban gayi (protocol 5, chain 20270101)'
+    if ((C "init --plaintext --dir `"$Net`" --pubkeys `"$pubs`" --wallets alice,bob,faucet --chain-id 20270101 --protocol 6") -ne 0) { throw "init: $($script:Out)" }
+    Say 'nayi chain ban gayi (protocol 6, chain 20270101)'
 }
 Invite
 $script:Nodes = @{}

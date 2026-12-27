@@ -1,6 +1,6 @@
-# Hilbr protocol specification (v0.34.2)
+# Hilbr protocol specification (v0.35.0)
 
-Status: describes what Hilbr v0.34.2 does, so that an auditor can check the code against it and another
+Status: describes what Hilbr v0.35.0 does, so that an auditor can check the code against it and another
 team could write a compatible client. Not audited. Where this document and the code disagree, the code
 is what runs today and the disagreement is a bug to report.
 
@@ -11,7 +11,7 @@ changes. Rust names in `code` point to the implementation.
 Contents: 1 Encoding · 2 Cryptography · 3 Transactions · 4 State · 5 Transaction rules · 6 Block-level
 rules · 7 Blocks and validity · 8 Consensus · 9 Genesis and protocols · 10 Networking · 11 Storage and
 sync · 12 Bitcoin anchoring · 13 Node policy (not consensus) · 14 Constants · 15 Test vectors ·
-16 Smart contracts (protocol 3) · 17 Protocol 5 (draft)
+16 Smart contracts (protocol 3) · 17 Protocol 6 (draft)
 
 ---
 
@@ -332,7 +332,7 @@ Genesis { chain_id: u32, validators: Vec<(public key, stake: u64)>, alloc: Vec<(
 `genesis.bin`:
 - **Protocol 1**: `encode(Genesis)` (the format of every version up to v0.16).
 - **Protocol 2 and 3**: `encode((chain_id, validators, alloc, protocol: u32))` with `protocol` = 2 or 3.
-  `qchain init` makes protocol-3 networks; `--protocol 1|2` makes the older ones, `--protocol 5` the draft of §17 (the same encoding with 4).
+  `qchain init` makes protocol-3 networks; `--protocol 1|2` makes the older ones, `--protocol 6` the draft of §17 (the same encoding with 4).
 
 A reader first tries the protocol-2 form, then the protocol-1 form; strict decoding makes the two
 unambiguous. Unknown protocol numbers are rejected. The protocol is fixed for the life of the chain and
@@ -518,7 +518,7 @@ it; a mixed network only finalizes empty blocks at the pace of its least patient
 | `MAX_GENESIS_SUPPLY` | 2^60 |
 | `REWARD_SCALE_BITS` | 64 |
 | `MAX_ROUND` (node.rs) | 100,000 |
-| `DEFAULT_PROTOCOL` / `LATEST_PROTOCOL` | 3 / 5 (a draft, §17) |
+| `DEFAULT_PROTOCOL` / `LATEST_PROTOCOL` | 3 / 6 (a draft, §17) |
 
 Contracts (`src/vm.rs`):
 
@@ -551,7 +551,7 @@ Contracts (`src/vm.rs`):
   and an account's tree key, and for contracts the encodings of
   `Deploy`, `Call`, `Upgrade` and `SetAdmin`, a contract address and gas fees. The Rust code reproduces it
   (`cargo test --lib vectors`), and `wallet-src/vectors_check.mjs` recomputes every value a second
-  time from the rules in this document with independent JavaScript libraries (all match). For the draft of protocol 5 also twelve blocks with their leaders, new coins and state root.
+  time from the rules in this document with independent JavaScript libraries (all match). For the draft of protocol 6 also twelve blocks with their leaders, new coins and state root.
 - Contracts: `src/contract_tests.rs` (end to end through blocks, hostile modules, limits, and the gas
   used by the example counter, pinned so a change in the interpreter's costs cannot go unnoticed).
 - Encoding: golden byte strings recorded from bincode for every encoding shape and for Hilbr types
@@ -694,25 +694,25 @@ a read-only call`, `method name is not UTF-8`, `host error`, and `abort: …`. A
 another type than `() → ()` fails the deploy with `no such method`. A receipt records the outermost
 contract's error; a callee's failure shows only as the status its caller received.
 
-## 17. Protocol 5 (draft, `src/rules.rs`)
+## 17. Protocol 6 (draft, `src/rules.rs`)
 
 **Status: a draft.** It runs, but its rules can still change until a release says that they are fixed, and a chain made with the draft may then
-stop working: if a rule of it changes, it gets another number, so that a newer version refuses such a chain by name and does not execute it by the wrong rules. `qchain init` therefore still makes protocol 3 chains; `--protocol 5` asks for the draft. Why each rule is as it is:
-`PROPOSAL_PROTOCOL5.md`. Everything not named here is as under protocol 3. Number 4 was the first draft, in v0.29.0 only: it had 17.1 to 17.8 without `marks`
-and `deposits`, and no version from v0.30.0 on opens such a chain.
+stop working: if a rule of it changes, it gets another number, so that a newer version refuses such a chain by name and does not execute it by the wrong rules. `qchain init` therefore still makes protocol 3 chains; `--protocol 6` asks for the draft. Why each rule is as it is:
+`PROPOSAL_PROTOCOL6.md`. Everything not named here is as under protocol 3. Numbers 4 (v0.29.0) and 5 (v0.30.0 to v0.34.2) were earlier drafts: 4 had 17.1 to 17.8 without `marks`
+and `deposits`; 5 had no pot (17.4) and no least stake (17.11). No version from v0.35.0 on opens such a chain.
 
 **17.1 Amounts.** Every amount in the state, in transactions and in contracts counts **units**; a coin is `COIN` = 1,000,000 units. The rules only ever count
 units. Under protocols 1 to 3 a unit is a coin. `MAX_GENESIS_SUPPLY` stays 2^60, in units: about 1.15 million million coins.
 
 The numbers are the fields of `Rules` in `src/rules.rs`; the names in capitals are those of §14.
 
-| Name | Protocol 3 | Protocol 5 (units) | in coins |
+| Name | Protocol 3 | Protocol 6 (units) | in coins |
 |---|---|---|---|
 | `MIN_STAKE` / `MIN_SELF_STAKE` | 10,000 / 5,000 | 10,000,000,000 / 5,000,000,000 | 10,000 / 5,000 |
 | `MIN_DELEGATION` | 1,000 | 1,000,000,000 | 1,000 |
 | Gas for one unit (`gas_per_unit`) | 1,000,000 | 1 | 1,000,000 gas cost 1 coin, as before |
 | `min_fee` | none (nodes ask for 1) | 100,000 | 0.1 |
-| Reward | 1,000 for each block | 30,000 for each millisecond | 30 for each second |
+| Reward | 1,000 for each block | 30,000 for each millisecond, through a pot (17.4) | 30 for each second |
 | `FUEL_CALL` / `FUEL_CALL_INDIRECT` | 3 / 6 | 6 / 12 | |
 | `GAS_CALL_CODE_BYTE` | 16 | 32 | |
 | `GAS_STORAGE_READ` | 2,000, and `GAS_BYTE` for each byte copied | 12,000, and `GAS_STORAGE_READ_BYTE` = 2 for each byte of the stored value | |
@@ -720,17 +720,19 @@ The numbers are the fields of `Rules` in `src/rules.rs`; the names in capitals a
 **17.2 The lowest fee is a rule.** Between checks 4 and 5 of §5: `fee ≥ min_fee`, else `FeeTooLow`. Exempt, because the chain needs them and they are only valid
 while there is something to punish or to end: Evidence, ProposalEvidence, Unjail. A contract transaction must also pay for its gas (§16); the higher of the two counts, they are not added.
 
-**17.3 State.** `StateV5 { time: u64, gap: u64, turns: Vec<(Address, i128)>, marks: Vec<(u64, u64)>, deposits: u64 }`: the `time` of the newest block (ms; 0 after genesis), how many milliseconds the next block's reward pays for, the credits of §17.8 in address order, the marks of §17.10, and all deposits of §17.9 together. The
-state root's last part becomes `encode((unbonding, minted, burned, v2.reward_pool, protocol, v3.receipts, v5))`; the rest of it, its prefix included, is as under protocol 3.
+**17.3 State.** `StateV6 { time: u64, pot: u64, turns: Vec<(Address, i128)>, marks: Vec<(u64, u64)>, deposits: u64 }`: the `time` of the newest block (ms; 0 after genesis), the new coins that are not paid yet (§17.4), the credits of §17.8 in address order, the marks of §17.10, and all deposits of §17.9 together. The
+state root's last part becomes `encode((unbonding, minted, burned, v2.reward_pool, protocol, v3.receipts, v6))`; the rest of it, its prefix included, is as under protocol 3.
 
-**17.4 Reward for time.** `begin_block` also takes the block's `time`. Step 4 pays `v5.gap · 30,000` units in place of `BLOCK_REWARD`, shared as before. Then, for a block with time `t`:
-`gap = 0` if `v5.time = 0` (nothing to count from), else `min(t − v5.time, max_paid_ms)` with `max_paid_ms` = 60,000; and `v5.time = t`.
+**17.4 Reward for time.** `begin_block` also takes the block's `time`. New coins gather in `v6.pot`, and step 4 pays from it in place of `BLOCK_REWARD`, for a block with time `t`, in this order:
 
-So a leader is paid for the time between the two blocks *before* its own. The time it writes itself into its header decides what the *next* leader gets. That is on purpose: if a leader were paid up to
-its own time, one that sets its clock 15 s ahead (as far as the others vote for) would take on a busy chain the reward of the 14 blocks after it as well. The sum paid for a stretch of time is the same
-however many blocks it has; a chain that stands still is paid for one minute of it.
+1. If the block's proposer is the leader of round 0 (§17.8), `reward = floor(v6.pot / pot_parts)` with `pot_parts` = 1,000, else 0. `v6.pot` loses it, and it is minted and shared as before.
+2. `v6.pot` grows by `30,000` units for each millisecond of `min(t − v6.time, max_paid_ms)`, with `max_paid_ms` = 60,000; by nothing if `v6.time = 0` (there is nothing to count from). Then `v6.time = t`.
 
-**17.5 Time for contracts.** Host function `time: () → i64`, cost `GAS_HOST_CALL`: `v5.time / 1000`, the time of the block the call is in, in whole seconds since 1970; in a read-only call that of
+Why a pot: a leader chooses its block's time, up to 15 s ahead of the others' clocks. If each block's time were paid at once to the leader after it, as in the draft before, two validators whose turns follow each other could take nearly
+all new coins of a busy chain (AUDIT_PREP F78). Out of the pot, 15 s more change a reward by at most 1.5%. The sum for a stretch of time does not depend on how many blocks it has; a chain that stands still is paid for one minute of it. A new chain
+starts with an empty pot, so its first blocks pay little: after 1,000 blocks it pays 63% of the full rate. Whoever makes a block because the leader of round 0 did not, gets its fees but no new coins, so nobody earns by keeping others from their turn.
+
+**17.5 Time for contracts.** Host function `time: () → i64`, cost `GAS_HOST_CALL`: `v6.time / 1000`, the time of the block the call is in, in whole seconds since 1970; in a read-only call that of
 the newest block. It never goes back. The leader chooses it, up to about 15 s ahead of the others' clocks (node policy, §13) and not before the last block: good for days, useless as a random number. A
 module that imports `time` cannot be instantiated under protocol 3.
 
@@ -760,20 +762,23 @@ proposer priority. Each validator leads as often as its share of the power says,
 - When a contract transaction has succeeded, every entry it wrote or removed is compared with what it was before the transaction: the old entry's deposit goes back to the old payer, and the new entry's is taken from the new one. It does not
   matter who removes an entry. These amounts and the payments of contracts are added up for each address and applied together; if the sender then has less than nothing, the transaction fails like any other, with the error
   `the sender has too few coins for the storage deposit`: fee paid, everything else undone. While contracts run, deposits are not visible to them.
-- `v5.deposits` is the sum over all entries. **Supply** (§5) includes it.
+- `v6.deposits` is the sum over all entries. **Supply** (§5) includes it.
 
 Writing an entry costs at least `20,000 + 100 · (key + value)` gas, and a unit buys one gas. So the deposits a transaction takes are never more than ten times its fee, which its sender signs. Contract code has no deposit: it cannot be removed, and its price is paid once.
 
-**17.10 Waiting times.** Where protocol 3 compares a height, protocol 5 compares the block's time `v5.time` (milliseconds), and `release`, `jail_release` and the start of a raised commission are such times:
+**17.10 Waiting times.** Where protocol 3 compares a height, protocol 6 compares the block's time `v6.time` (milliseconds), and `release`, `jail_release` and the start of a raised commission are such times:
 
-| | Protocol 3 | Protocol 5 |
+| | Protocol 3 | Protocol 6 |
 |---|---|---|
 | Coins taken out of stake come back after | `UNBOND_BLOCKS` = 20 blocks | `unbond_ms`: 7 days |
 | `Unjail` is possible after | `JAIL_BLOCKS` = 15 blocks | `jail_ms`: 10 minutes |
 | A raised commission begins after | `COMMISSION_DELAY` = 20 blocks | `commission_ms`: 24 hours |
 
 *Marks and evidence.* After step 0 of `begin_block` at height `h` and time `t`: if there is no mark, or `t` is at least an hour (`MARK_MS`) after the last one's, `(h, t)` is added; then, while there is a second mark and it is at least 7 days older than `t`,
-the first is removed. Evidence for height `e` is in time if `e ≤ h` and the last mark at or before `e` exists and is less than 7 days older than `v5.time`. That mark is not younger than block `e`, so coins that left the stake in block `e` or later are still held. It can be an hour
+the first is removed. Evidence for height `e` is in time if `e ≤ h` and the last mark at or before `e` exists and is less than 7 days older than `v6.time`. That mark is not younger than block `e`, so coins that left the stake in block `e` or later are still held. It can be an hour
 less than seven days, never more.
 
 *The queue.* Coins on their way back are encoded into every block's state root one by one. So an `Unstake` or `Undelegate` must take out at least `min_delegation` and leave at least that much, or take everything: `DelegationTooSmall` otherwise.
+
+**17.11 The least stake.** After a `Stake` the validator must have at least `least_own_stake` = 5,000,000,000 units (5,000 coins) of its own, `StakeTooSmall` otherwise. Under protocol 3 any amount makes an entry in the list of validators, which stays there and which every
+block goes through several times (AUDIT_PREP F79).

@@ -464,7 +464,7 @@ mod tests {
         free.body.kind = TxKind::Unjail;
         assert_eq!(price(&free, r), FREE);
         // the draft's lowest fee is a tenth of a coin
-        let r = rules(5);
+        let r = rules(6);
         assert_eq!(price(&tx(1, 0, 100_000, 5), r), PLAIN);
         assert_eq!(price(&call(5_000_000, 5_000_000), r), PLAIN);
         for (lowest, p) in [(1, 1000), (1, 1001), (1, 1100), (100_000, 1101), (7, 2999)] {

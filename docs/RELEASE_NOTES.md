@@ -1,5 +1,16 @@
 # Release notes
 
+## v0.35.0 — the third draft of the new rules: protocol 6 (existing chains: no rule changed)
+
+Not audited. For chains of protocols 1 to 3 **nothing changes** in the rules, in the messages or on disk, and this version runs together with older ones. Chains made with the draft before (`--protocol 5`, v0.30.0 to v0.34.2) are refused by name: make a new one.
+
+- **All rules of the draft were read and attacked once more before they are fixed**, and two were wrong:
+  - *The reward* (AUDIT_PREP F78). Two of ten validators who work together could take 99.8% of all new coins by setting a clock 15 s ahead. New coins now gather in a pot; each block pays a thousandth of it, and only to the validator whose turn it was. The same two get their fifth.
+  - *The list of validators* (F79). A millionth of a coin was enough for a place on a list that every block goes through. Now it takes 5,000 coins of one's own.
+- A draft whose rules change gets a new number, so that nobody runs a chain by the wrong rules: this one is **protocol 6**. `qchain init` still makes protocol 3 chains; `--protocol 6` asks for the draft.
+- The texts inside signatures stay `qchain/…`. v0.34.2 said that they would change with the new chain; that would have changed every signature for something nobody sees.
+- **Checks:** @@CHECKS@@
+
 ## v0.34.2 — the new name: Hilbr (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages or on disk; it runs together with older versions.

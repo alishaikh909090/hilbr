@@ -21,7 +21,7 @@ function unitsOf(text) {
   const n = Number((m[1] || '0') + rest.padEnd(MONEY.decimals, '0'));
   return Number.isSafeInteger(n) ? n : null;
 }
-/** Protocol 5: a row for what a contract's first storage will take, which nobody knows before it runs. */
+/** Protocol 6: a row for what a contract's first storage will take, which nobody knows before it runs. */
 const depositRow = () => MONEY.deposit_per_byte && ['Deposit for what it stores', `${inCoins(MONEY.deposit_per_byte * 1000)} for 1,000 bytes`];
 /** When a wait ends: up to protocol 3 at a block, later at a time. `name`: 'release' or 'from'. */
 const until = (x, name) => x[name + '_ms'] ? 'on ' + new Date(x[name + '_ms']).toLocaleString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : `at block ${fmt(x[name] ?? x[name + '_height'])}`;

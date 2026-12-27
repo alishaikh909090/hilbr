@@ -56,7 +56,7 @@ $B call --dir $D --node $(N 0) --from bob --contract piggy --method withdraw --a
 b2=$(bal bob)
 pb=$(curl -s http://$(H 0)/api/contract/$(cat $D/contracts/piggy)); echo "$pb"
 echo "$pb" | grep -q "\"balance\":$((3000 * COIN))\b" && ok "contract holds 3000 coins" || bad "contract balance"
-# from protocol 5 on also a deposit for his entry: 64, the key and the value are 106 bytes, a thousandth of a coin each
+# from protocol 6 on also a deposit for his entry: 64, the key and the value are 106 bytes, a thousandth of a coin each
 [ $((b1 - b2)) = $((3000 * COIN + 2 * FEE + 106 * (COIN / 1000))) ] && ok "bob: -5000 +2000, two fees and a deposit" || bad "bob changed by $((b1 - b2))"
 o=$($B call --dir $D --node $(N 0) --from alice --contract piggy --method withdraw --arg u64:1); echo "$o" | grep -E "FAILED"
 echo "$o" | grep -q "FAILED" && ok "alice cannot take bob's coins" || bad "alice took bob's coins"

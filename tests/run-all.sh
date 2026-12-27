@@ -98,10 +98,10 @@ r web-about bash tests/web_net.sh about_ui.py
 old token-index "${OLD241:-}" OLD241 env OLD="${OLD241:-}" bash tests/token_index.sh
 r web-contracts python3 tests/wallet_contracts_e2e.py
 old mixed "${OLD:-}" OLD env HOURS=0.17 EVERY=60 B="$B" B3="${OLD:-}" python3 tests/soak.py "$OUT/soak"
-# the draft of protocol 5: its own checks, and those above that touch its rules on chains made with it
-four() { local n=$1; shift; r "p5-$n" env QCHAIN_NEW_CHAIN_PROTOCOL=5 "$@"; }
-r p5-live python3 tests/protocol5_live.py
-r p5-fees env QCHAIN_NEW_CHAIN_PROTOCOL=5 python3 tests/fees.py
+# the draft of protocol 6: its own checks, and those above that touch its rules on chains made with it
+four() { local n=$1; shift; r "p6-$n" env QCHAIN_NEW_CHAIN_PROTOCOL=6 "$@"; }
+r p6-live python3 tests/protocol6_live.py
+r p6-fees env QCHAIN_NEW_CHAIN_PROTOCOL=6 python3 tests/fees.py
 four testnet ./testnet.sh
 four byzantine ./testnet-byzantine.sh
 four delegate ./testnet-delegate.sh

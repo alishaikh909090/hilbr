@@ -80,7 +80,7 @@ fn vote_id(v: &SignedVote) -> VoteId {
 /// Rounds in `Here::proposals`, the latest ones.
 const MAX_ROUNDS_TOLD: usize = 64;
 
-/// Does this tx meet the relay fee policy? (Protocol 5 has a lowest fee as a rule; it is the same.)
+/// Does this tx meet the relay fee policy? (Protocol 6 has a lowest fee as a rule; it is the same.)
 pub fn pays_relay_fee(tx: &Tx, r: &Rules) -> bool {
     tx.body.fee >= r.relay_fee || free_of_charge(&tx.body.kind)
 }
@@ -3161,7 +3161,7 @@ impl Node {
                     "gas_per_unit": r.gas_per_unit,
                     "unbonding": r.unbonding(),
                     "deposit_per_byte": r.deposit_per_byte,
-                    "deposits": s.v5.deposits,
+                    "deposits": s.v6.deposits,
                     "crypto": {"signatures": "ML-DSA-65 (FIPS 204)", "kem": "ML-KEM-768 (FIPS 203) + X25519", "hash": "SHA3-256"},
                 }))
             }

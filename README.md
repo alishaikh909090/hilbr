@@ -1,6 +1,6 @@
-# Hilbr: post-quantum proof-of-stake L1 prototype (v0.34.2)
+# Hilbr: post-quantum proof-of-stake L1 prototype (v0.35.0)
 
-> **Hilbr** was called qchain until December 2026. The program, its files and settings, and the text inside signatures still say `qchain`: they change together with a new chain (protocol 5), since what is signed cannot change on a chain that exists.
+> **Hilbr** was called qchain until December 2026. The program, its files and settings still say `qchain`; they change when the rules of protocol 6 are fixed. The text inside signatures stays `qchain/…`, since nobody sees it.
 
 > Research prototype. **Not audited, not production-ready.** Read `docs/SECURITY.md` for assumptions and known limitations before relying on anything here.
 
@@ -17,8 +17,8 @@ Docs: [`docs/WHITEPAPER.md`](docs/WHITEPAPER.md) (design) · [`docs/ARCHITECTURE
 | Consensus | Tendermint-style BFT (propose / prevote / precommit, locking, rounds); >2/3 of staked coins = final | no reorgs; halts instead of forking while <1/3 of stake is faulty. Tested by simulation + live multi-process runs, not audited |
 | Sybil resistance | Proof-of-stake, stake-weighted voting and leader choice | attacking costs real coins |
 
-## Protocol 5 (a draft)
-The rules planned for the public testnet run on chains made with `qchain init --protocol 5`: six decimals, a lowest fee, a reward that counts time instead of blocks, leaders in a fixed order by stake, the time for contracts, dearer reads, a deposit for what contracts store, and seven days until coins come back from staking. They can still change, and such a chain may then stop working; new chains are protocol 3 unless asked otherwise. Rules: `docs/PROTOCOL_SPEC.md` §17. Why: `docs/PROPOSAL_PROTOCOL5.md`.
+## Protocol 6 (a draft)
+The rules planned for the public testnet run on chains made with `qchain init --protocol 6`: six decimals, a lowest fee, a reward that counts time instead of blocks, leaders in a fixed order by stake, the time for contracts, dearer reads, a deposit for what contracts store, and seven days until coins come back from staking. They can still change, and such a chain may then stop working; new chains are protocol 3 unless asked otherwise. Rules: `docs/PROTOCOL_SPEC.md` §17. Why: `docs/PROPOSAL_PROTOCOL6.md`.
 
 **Known weakness of protocols 1 to 3:** a validator can make itself the next leader again and again, whatever its stake (`docs/AUDIT_PREP.md` F62). It cannot make a wrong block or take coins. Fixed only in the draft.
 
@@ -135,9 +135,9 @@ Pages, documents, fuzzing
     bash tests/web_net.sh apps_ui.py    # swapping and collections used by two people, a price that moves, and addresses with a typing mistake
     bash tests/web_net.sh about_ui.py   # contracts that describe themselves, as forms in both pages, and one whose words try to be HTML
     bash tests/template.sh              # the project for contract authors builds and passes its tests from an empty folder
-    python3 tests/protocol5_live.py     # the draft of protocol 5 on a live network: every leader and every new coin recomputed in Python
+    python3 tests/protocol6_live.py     # the draft of protocol 6 on a live network: every leader and every new coin recomputed in Python
     python3 tests/validators_bench.py   # bytes and processor time for each validator with 4 to 30 of them
-    QCHAIN_NEW_CHAIN_PROTOCOL=5 ./testnet.sh   # any of the scripts above on a chain of the draft
+    QCHAIN_NEW_CHAIN_PROTOCOL=6 ./testnet.sh   # any of the scripts above on a chain of the draft
     bash tests/restart_idle.sh          # payments on a quiet chain after restarts and with the leader off; 40 kills around proposals
     bash tests/source_check.sh          # is a contract on the chain made from this source? contracts/source-check.sh
     OLD=<v0.24.1 binary> bash tests/token_index.sh   # the token index on a chain made by an older version

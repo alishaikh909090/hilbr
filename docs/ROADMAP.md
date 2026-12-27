@@ -1,6 +1,6 @@
 # Roadmap
 
-Status on 2026-12-27, v0.34.2. A prototype, not audited. The order is a plan, not a promise: a phase starts when the one
+Status on 2026-12-27, v0.35.0. A prototype, not audited. The order is a plan, not a promise: a phase starts when the one
 before it has passed its tests. What is done is in RELEASE_NOTES.md; nothing below is implemented unless it says so.
 
 | | Work | New chain needed? | Status |
@@ -10,9 +10,9 @@ before it has passed its tests. What is done is in RELEASE_NOTES.md; nothing bel
 | 3 | Slow lines: blocks as lists, transactions fetched once | no | Done, v0.23.0; second test between two homes passed (v0.24.0) and found F58 (clocks), fixed in v0.24.1 |
 | 4 | Storage Phase 3 (STORAGE.md): backup and restore (3a), checking old blocks while the node runs (3b), archive role (3c) | no | 3a and 3b done, v0.24.0; 3c open |
 | 5 | **Contracts, part A** (below) | no | Token standard, and tokens in wallet and explorer: done, v0.25.0. Multisig, time lock and shared wallets: done, v0.26.0. Escrow, exchange and collections: done, v0.27.0. Tools for authors: done, v0.28.0. Source check and security guide: done, v0.28.0 |
-| 6 | **Contracts, part B, and the other rule changes: protocol 5** (below) | **yes** | **The second draft runs, v0.30.0** (`qchain init --protocol 5`, PROTOCOL_SPEC §17); every point of PROPOSAL_PROTOCOL5.md is decided. Gas is measured on a laptop. Open before it is fixed: a longer run on several machines (`windows/duo-chain.bat` is made for it; so far both of its sides ran on one laptop) |
+| 6 | **Contracts, part B, and the other rule changes: protocol 6** (below) | **yes** | **The third draft runs, v0.35.0** (`qchain init --protocol 6`; what is called protocol 5 in older texts is the second, PROTOCOL_SPEC §17); every point of PROPOSAL_PROTOCOL6.md is decided. Gas is measured on a laptop. Open before it is fixed: a longer run on several machines (`windows/duo-chain.bat` is made for it; so far both of its sides ran on one laptop) |
 | 6a | Strangers who attack from the network (AUDIT_PREP F64 to F77) | no | Done, v0.34.0 and v0.34.1 |
-| 7 | Public testnet with independent operators (TESTNET_PLAN.md) | starts on protocol 5 | Open |
+| 7 | Public testnet with independent operators (TESTNET_PLAN.md) | starts on protocol 6 | Open |
 | 8 | Outside audit, then a decision about a mainnet | – | Open |
 
 ## Contracts today (protocol 3)
@@ -37,13 +37,13 @@ explorer view; examples `counter`, `token`, `piggybank`, `dripper`, `standard_to
 6. **A contract security guide.** Done, v0.28.0: contracts/SECURITY_GUIDE.md, with a review of the examples by their author, which is not an audit. All
    examples but `counter_v2` are in the fuzz target `contract_exec`.
 
-## Contracts, part B: rules, so only for a new chain (protocol 5)
+## Contracts, part B: rules, so only for a new chain (protocol 6)
 
 **In the draft:** points 1, 2 (time; the signature check is left out), 3 (a deposit; unused gas is not refunded, a trial run instead) and the lowest fee as a rule. Gas is measured in the cloud and on the laptop; blocks full of reads only in the cloud.
 
-**The name.** With this chain the program, its files and settings and the texts inside signatures change from qchain to Hilbr. The pages and documents have done so since v0.34.2.
+**The name.** When the rules are fixed, the program, its files and settings change from qchain to Hilbr. The pages and documents have done so since v0.34.2. The texts inside signatures, addresses and hashes stay `qchain/…`: nobody sees them, and changing them would change every signature and undo what has been tested.
 
-Decided and tested together, once, before the public testnet's first block, so that there is one new chain and not several. The choices and recommendations: PROPOSAL_PROTOCOL5.md.
+Decided and tested together, once, before the public testnet's first block, so that there is one new chain and not several. The choices and recommendations: PROPOSAL_PROTOCOL6.md.
 
 1. **Read prices** by the byte (AUDIT_PREP O26), and calls about twice as expensive (O11), measured again on several machines.
 2. **What a contract can ask for:** the block's time, and checking an ML-DSA signature. Both need a design first: time is chosen by
