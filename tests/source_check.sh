@@ -8,7 +8,7 @@ ok() { echo "  PASS: $*"; }; bad() { echo "  FAIL: $*"; BAD=1; }
 export QCHAIN_IDLE_BLOCK_MS=1000 QCHAIN=$B; unset CARGO_TARGET_DIR
 "$B" init --plaintext --dir "$W/n" --validators 1 --wallets alice > /dev/null
 "$B" node --dir "$W/n" --key val0 --listen $P --http $H > "$W/log" 2>&1 & sleep 5
-cp -r contracts/template "$W/jar"; sed -i "s#{ git = \"https://github.com/alishaikh909090/qchain\" }#{ path = \"$ROOT/contracts/sdk\" }#" "$W/jar/Cargo.toml"
+cp -r contracts/template "$W/jar"; sed -i "s#{ git = \"https://github.com/alishaikh909090/hilbr\" }#{ path = \"$ROOT/contracts/sdk\" }#" "$W/jar/Cargo.toml"
 (cd "$W/jar" && ./build.sh > "$W/build" 2>&1) || { tail "$W/build"; bad build; exit 1; }
 put() { "$B" deploy --dir "$W/n" --node $P --from alice --wasm "$1" --name "$2" "${@:3}" | grep -q SUCCEEDED || bad "deploy $2"; }
 put "$W/jar/jar.wasm" jar; put "$W/jar/jar.wasm" open --admin alice; put contracts/build/counter.wasm ctr

@@ -8,4 +8,4 @@ edition = "2024"
 publish = false
 
 [dev-dependencies]
-qchain = { git = "https://github.com/alishaikh909090/qchain" }
+qchain = { git = "https://github.com/alishaikh909090/hilbr" }

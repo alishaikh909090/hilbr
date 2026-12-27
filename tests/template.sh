@@ -7,8 +7,8 @@ trap 'rm -rf "$W"' EXIT
 ok() { echo "  PASS: $*"; }; bad() { echo "  FAIL: $*"; BAD=1; }
 export CARGO_TARGET_DIR=${TEMPLATE_TARGET:-$W/target}
 cp -r contracts/template "$W/jar"; cd "$W/jar"
-sed -i "s#{ git = \"https://github.com/alishaikh909090/qchain\" }#{ path = \"$ROOT/contracts/sdk\" }#" Cargo.toml
-sed -i "s#{ git = \"https://github.com/alishaikh909090/qchain\" }#{ path = \"$ROOT\" }#" test/Cargo.toml
+sed -i "s#{ git = \"https://github.com/alishaikh909090/hilbr\" }#{ path = \"$ROOT/contracts/sdk\" }#" Cargo.toml
+sed -i "s#{ git = \"https://github.com/alishaikh909090/hilbr\" }#{ path = \"$ROOT\" }#" test/Cargo.toml
 grep -q "$ROOT/contracts/sdk" Cargo.toml && grep -q "path = \"$ROOT\"" test/Cargo.toml || bad "the dependencies are written differently"
 sed -i 's#target/wasm32#${CARGO_TARGET_DIR:-target}/wasm32#' build.sh
 o=$(./build.sh 2>&1) && [ -s jar.wasm ] && ok "it builds: $(stat -c %s jar.wasm) bytes" || { bad "build"; echo "$o" | tail -20; exit 1; }
