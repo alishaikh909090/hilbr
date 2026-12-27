@@ -9,7 +9,7 @@ Not audited. For chains of protocols 1 to 3 **nothing changes** in the rules, in
   - *The list of validators* (F79). A millionth of a coin was enough for a place on a list that every block goes through. Now it takes 5,000 coins of one's own.
 - A draft whose rules change gets a new number, so that nobody runs a chain by the wrong rules: this one is **protocol 6**. `qchain init` still makes protocol 3 chains; `--protocol 6` asks for the draft.
 - The texts inside signatures stay `qchain/…`. v0.34.2 said that they would change with the new chain; that would have changed every signature for something nobody sees.
-- **Checks:** @@CHECKS@@
+- **Checks:** 80 of the 81 of `tests/run-all.sh` passed at once, 21 of them on networks of protocol 6. The last, fuzzing, failed because the target for the rules still named a field that is gone, so it had not run; repaired and given checks of the two new rules, it ran for 25 minutes and found nothing. 369 unit tests, and the independent JavaScript implementation gives the same state roots. A network of protocol 6 ran for two hours with 66 faults and 291,357 transactions: four equal chains, executed again from the start with the same result. That run reported two failures, which were the test's: it took damage it had done itself for a surprise. With its count repaired, 36 minutes with 27 times damage passed.
 
 ## v0.34.2 — the new name: Hilbr (no rule changed)
 

@@ -137,6 +137,7 @@ fuzz_target!(|data: &[u8]| {
             let proposer = if active.is_empty() { addr[0] } else { active[p as usize % active.len()].0 };
             height += 1 + (p as u64 % 7);
             let mut t = s.clone();
+            let had = (s.v6.turns.clone(), s.v6.pot, s.minted);
             let voters = s.active_set();
             time += (mask as u64 * p as u64) * 7; // up to seven and a half minutes; 0 if either is 0
             if four && p > 240 {
@@ -146,11 +147,16 @@ fuzz_target!(|data: &[u8]| {
                 s = t;
                 if four {
                     // never more than for the time that went by, and turns for exactly those who were active
-                    assert!(s.minted <= (time - start) * 30_000, "paid for time that has not gone by");
+                    assert!(s.minted + s.v6.pot <= (time - start) * 30_000, "coins for time that has not gone by");
+                    // a thousandth of what was in the pot, and only to the one whose turn it was
+                    let turn = qchain::turns::next(&active, &had.0).1 == proposer;
+                    let pays = if turn { had.1 / 1000 } else { 0 };
+                    assert_eq!(s.minted - had.2, pays, "another reward than the rule says");
+                    assert!((had.1 - pays..=had.1 - pays + 60_000 * 30_000).contains(&s.v6.pot), "the pot is wrong");
                     let m = &s.v6.marks;
                     assert!(m.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 + 3_600_000 <= w[1].1), "marks out of order");
                     assert!(m.len() < 2 || m[1].1 + 7 * DAY > time, "a mark nobody needs");
-                    assert!(s.v6.gap <= 60_000 && s.v6.time == time);
+                    assert!(s.v6.time == time);
                     assert!(s.v6.turns.iter().map(|x| x.0).eq(active.iter().map(|x| x.0)));
                     let total: i128 = active.iter().map(|x| x.1 as i128).sum();
                     assert!(s.v6.turns.iter().all(|x| x.1.abs() <= 3 * total), "a credit runs away");
@@ -195,6 +201,10 @@ fuzz_target!(|data: &[u8]| {
             let r = apply_tx_sig_checked(&mut s, &tx, CID, &proposer, height);
             if four && r.is_ok() && !free_of_charge(&tx.body.kind) {
                 assert!(tx.body.fee >= COIN / 10, "carried for less than the lowest fee");
+            }
+            if four && r.is_ok() && matches!(tx.body.kind, TxKind::Stake { .. }) {
+                let v = &s.validators.get(&addr[i]).unwrap();
+                assert!(v.stake - v.delegated >= 5_000 * COIN, "a validator with too small a stake");
             }
             if r.is_err() {
                 assert_eq!(to_vec(&s).unwrap(), before, "refused tx changed the state");
