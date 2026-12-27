@@ -1,4 +1,4 @@
-# Running a public qchain testnet
+# Running a public Hilbr testnet
 
 You need: 1-3 small Linux VPS (1 vCPU / 1 GB is plenty, about $5/month each), a domain is optional.
 
@@ -7,7 +7,7 @@ You need: 1-3 small Linux VPS (1 vCPU / 1 GB is plenty, about $5/month each), a 
     # on the server
     curl https://sh.rustup.rs -sSf | sh && source ~/.cargo/env
     git clone https://github.com/alishaikh909090/qchain && cd qchain && cargo build --release
-    ./target/release/qchain --version      # now 0.34.1; which versions work together: "Versions" below
+    ./target/release/qchain --version      # now 0.34.2; which versions work together: "Versions" below
     sudo cp target/release/qchain /usr/local/bin/
 
     # create the network ONCE (on your own machine is safer; keep keys/ private)
@@ -100,7 +100,7 @@ Your node finds the rest of the network from the seed by itself.
   slow does not vote for the others' blocks, and one that is fast gets no votes for its own.
 - To show the explorer and wallet without opening any port: `cloudflared tunnel --url http://127.0.0.1:8080`
   gives a public https link (it changes each time it starts; a named Cloudflare tunnel keeps one). Only
-  the web page is reachable; P2P port 9100 stays closed. qchain takes each visitor's address from the
+  the web page is reachable; P2P port 9100 stays closed. Hilbr takes each visitor's address from the
   tunnel's `CF-Connecting-IP` header, so rate limits and the faucet cooldown stay per visitor.
 - Key files are encrypted by default since v0.16.3 (`keygen` and `init` refuse to run without
   `QCHAIN_PASSPHRASE_FILE` or `QCHAIN_PASSPHRASE`; Argon2id + ChaCha20-Poly1305). `--plaintext` writes
@@ -169,7 +169,7 @@ Your node finds the rest of the network from the seed by itself.
         --txhex @anchor-<txid>/tx.hex --proof @anchor-<txid>/proof.hex --headers anchor-<txid>/headers.txt
     echo "<height> <hash>" >> <dir>/checkpoints.txt           # then restart nodes; bad lines abort start-up
 
-With `--proof` qchain checks the merkle proof, the header chain and its proof-of-work itself (6 confirmations
+With `--proof` Hilbr checks the merkle proof, the header chain and its proof-of-work itself (6 confirmations
 and 2^80 work by default on mainnet), so the data source need not be trusted. It does not prove the headers
 are Bitcoin's best chain; for the strongest check also compare the block hash with your own Bitcoin node.
 

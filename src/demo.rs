@@ -65,7 +65,7 @@ fn check(label: &str, r: Result<State, Reject>) {
 }
 
 pub fn selftest() {
-    println!("== qchain selftest: post-quantum proof-of-stake ==\n");
+    println!("== Hilbr selftest: post-quantum proof-of-stake ==\n");
     let t = Instant::now();
     let vals: Vec<Keypair> = (0..4).map(|_| Keypair::generate()).collect();
     let (alice, bob, carol, dave) = (

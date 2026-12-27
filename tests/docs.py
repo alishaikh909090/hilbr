@@ -71,7 +71,7 @@ for f, pat in {f: r"\A# .*\(.*?v([\d.]+)\)" for f in ("README.md", "docs/ARCHITE
     if not m or m[1] != ver:
         bad.append(f"{f}: its title does not say v{ver}")
 for f, pat in (("docs/AUDIT_PREP.md", r"– v([\d.]+)\)"), ("docs/BENCHMARKS.md", r"– v([\d.]+)\)"), ("docs/TESTNET_PLAN.md", r"Status \(v([\d.]+)\)"), ("docs/ROADMAP.md", r"v([\d.]+)\. A prototype"),
-               ("DEPLOY.md", r"now ([\d.]+\d);"), ("windows/README.txt", r"qchain v([\d.]+) on"), ("windows/update.bat", r"set VER=([\d.]+)"), ("windows/duo-test.ps1", r"\$Ver = '([\d.]+)'"),
+               ("DEPLOY.md", r"now ([\d.]+\d);"), ("windows/README.txt", r"Hilbr v([\d.]+) on"), ("windows/update.bat", r"set VER=([\d.]+)"), ("windows/duo-test.ps1", r"\$Ver = '([\d.]+)'"),
                ("windows/migrate-test.ps1", r"\$Ver = '([\d.]+)'"), ("windows/duo-common.ps1", r"'qchain-v([\d.]+)'")):
     m = re.search(pat, rd(f))
     if not m or m[1] != ver:

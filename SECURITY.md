@@ -1,6 +1,6 @@
 # Reporting a security flaw
 
-qchain is a prototype. It has not been audited, its coins have no value, and there is no reward for finding a flaw. Reports are welcome all the same.
+Hilbr is a prototype. It has not been audited, its coins have no value, and there is no reward for finding a flaw. Reports are welcome all the same.
 
 - If a flaw could stop the test network, make coins or take keys: do not describe it in a public issue. On GitHub open **Security → Report a vulnerability** of this repository. If that button is not there, open an issue that only
   asks for a private way to send a report.

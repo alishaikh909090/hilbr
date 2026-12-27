@@ -1,6 +1,6 @@
-# qchain protocol specification (v0.34.1)
+# Hilbr protocol specification (v0.34.2)
 
-Status: describes what qchain v0.34.1 does, so that an auditor can check the code against it and another
+Status: describes what Hilbr v0.34.2 does, so that an auditor can check the code against it and another
 team could write a compatible client. Not audited. Where this document and the code disagree, the code
 is what runs today and the disagreement is a bug to report.
 
@@ -18,7 +18,7 @@ sync · 12 Bitcoin anchoring · 13 Node policy (not consensus) · 14 Constants �
 ## 1. Encoding (`src/codec.rs`)
 
 Every hashed, signed, stored or transmitted structure uses one binary encoding. It is byte-for-byte the
-encoding of bincode 1 with fixed-width little-endian integers; qchain implements it itself.
+encoding of bincode 1 with fixed-width little-endian integers; Hilbr implements it itself.
 
 | Type | Encoding |
 |---|---|
@@ -32,7 +32,7 @@ encoding of bincode 1 with fixed-width little-endian integers; qchain implements
 | map (`BTreeMap`) | entry count as `u64` LE, then key, value pairs in ascending key order |
 
 Decoding is strict: trailing bytes, an unknown enum index, a bad `bool` or `Option` tag, invalid UTF-8,
-or a length longer than the bytes that remain are all errors. Because of this, the encodings qchain
+or a length longer than the bytes that remain are all errors. Because of this, the encodings Hilbr
 accepts for blocks, transactions and messages are canonical: a value that decodes re-encodes to the same
 bytes (checked by the `codec_decode` fuzz target). Network and HTTP input is decoded from frames of
 bounded size (§10, §13).
@@ -554,7 +554,7 @@ Contracts (`src/vm.rs`):
   time from the rules in this document with independent JavaScript libraries (all match). For the draft of protocol 5 also twelve blocks with their leaders, new coins and state root.
 - Contracts: `src/contract_tests.rs` (end to end through blocks, hostile modules, limits, and the gas
   used by the example counter, pinned so a change in the interpreter's costs cannot go unnoticed).
-- Encoding: golden byte strings recorded from bincode for every encoding shape and for qchain types
+- Encoding: golden byte strings recorded from bincode for every encoding shape and for Hilbr types
   (`src/codec/tests.rs`).
 - A real chain: `tests/fixtures/chain-v0.15.1` (protocol 1; genesis, 31 stored blocks and the tip). It
   replays to block 30 = `dd2df45ddff56b9e699fc7551afdf5afb5524d54b85c99a6284eab0693b082d1`, the hash

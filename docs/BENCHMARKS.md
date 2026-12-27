@@ -1,4 +1,4 @@
-# Benchmarks (v0.19.2 – v0.34.1)
+# Benchmarks (v0.19.2 – v0.34.2)
 
 Every number here was measured and the raw output is kept next to this file. None of it is a claim about
 a network of separate machines: **all four validators and the load client ran on one 2-vCPU machine**, so
@@ -162,7 +162,7 @@ queued network messages.
 - `cargo run --release --example redb_crash_check`: a redb writer killed at 200 random moments with
   quick-repair off and 200 with it on. 165,702 and 98,975 commits survived; 0 problems and 0 reported
   commits lost in both. Slowest reopen 166 ms off, 2.4 ms on. Quick-repair made small commits about 40%
-  slower; qchain commits once per block.
+  slower; Hilbr commits once per block.
 - `tests/storage_kill_loop.sh`: 4 validators, transfers flowing, validator c SIGKILLed 40 times after a
   random 0.5–4 s. `db verify --deep` clean 40/40; 0 blocks reported final but not stored; 0 hashes
   different from validator a.

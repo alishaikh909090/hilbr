@@ -148,17 +148,17 @@ impl<T: Read> Reader<T> {
             sum: Sha3_256::new(),
             bytes: 0,
         };
-        let short = |_| "not a qchain backup (too short)".to_string();
+        let short = |_| "not a Hilbr backup (too short)".to_string();
         let mut m = [0u8; 8];
         io.read_exact(&mut m).map_err(short)?;
         if &m != MAGIC {
-            return Err("not a qchain backup".into());
+            return Err("not a Hilbr backup".into());
         }
         let mut one = [0u8; 1];
         io.read_exact(&mut one).map_err(short)?;
         if one[0] != VERSION {
             return Err(format!(
-                "backup format {} is not known to this version of qchain",
+                "backup format {} is not known to this version of Hilbr",
                 one[0]
             ));
         }

@@ -1,6 +1,6 @@
 # Internal security review, v0.16.1 → v0.16.2
 
-Not an audit. A read-only review of qchain v0.16.1 (commit e7ae441) on Dec 15, 2026, done by the same
+Not an audit. A read-only review of Hilbr v0.16.1 (commit e7ae441) on Dec 15, 2026, done by the same
 team that wrote the code, following the *finecomb* code review and security audit checklist. Confirmed
 issues were then fixed in v0.16.2. Its purpose is the same as `AUDIT_PREP.md`: remove the findings an
 auditor would otherwise spend time on.

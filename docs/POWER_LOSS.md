@@ -1,13 +1,13 @@
 # Power-loss testing (v0.21.2, O24)
 
-Not audited. This describes how qchain's storage is tested against power cuts, what was run, and what
+Not audited. This describes how Hilbr's storage is tested against power cuts, what was run, and what
 the results do and do not show.
 
 > **Scope.** Every result here comes from a *simulation*: a custom FUSE filesystem
 > (`tests/powercut/powercut_fs`, written for this project) running on Linux in a cloud VM, on top of ext4.
 > No real power was cut, no real disk or controller was tested, and nothing was run on Windows. These
 > results are **not** a hardware power-loss validation and must not be described as one. They show only
-> that qchain does not depend on writes it never made durable, under the failure models the
+> that Hilbr does not depend on writes it never made durable, under the failure models the
 > filesystem simulates.
 
 ## Why killing the process is not enough
@@ -120,7 +120,7 @@ It does not show:
 - **Real hardware.** A disk or controller that acknowledges a flush it has not done can lose writes that
   fsync reported durable. No software test covers that; use disks with power-loss protection or a
   battery-backed cache for validators.
-- **Windows (NTFS).** The laptop has not run this test. On Windows qchain cannot fsync a directory
+- **Windows (NTFS).** The laptop has not run this test. On Windows Hilbr cannot fsync a directory
   handle and relies on NTFS journaling renames; that is not simulated here.
 - **redb's internal write order under every cut point.** The test cuts at moments when the filesystem
   reports pending writes; it does not enumerate every prefix of every write sequence.

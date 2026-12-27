@@ -114,7 +114,8 @@ function mark(hex, size = 28, square = false) {
   }
   return `<svg class="mark${square ? ' sq' : ''}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${l.facets}${edge}</svg>`;
 }
-const LOGO = `<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path fill="#0a3238" d="M12 0h40a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H12A12 12 0 0 1 0 52V12A12 12 0 0 1 12 0z"/><path fill="#f3a712" d="M22 18h20l-10 14z"/><path fill="#8fd3cf" d="M22 18 12 32h20zM32 32H12l10 14z"/><path fill="#e6f1ef" d="M42 18 32 32h20zM32 32 22 46h20zM32 32h20L42 46z"/></svg>`;
+/** The name, drawn: H, I, L, B, R. */
+const LOGO = `<svg width="106" height="17" viewBox="-1.5 -1.5 118 19" role="img" aria-label="Hilbr" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M0 0v16M20 0v16M0 8h20M31 0v16M42 0v14.6h18M68 1.4h14a3.3 3.3 0 0 1 0 6.6H69.4M82 8h1a3.3 3.3 0 0 1 0 6.6H69.4V1.4M97.4 16V1.4H111a4 4 0 0 1 0 8H97.4M106 9.4l8 6.6"/></svg>`;
 
 /* light or dark: the visitor's choice, else the system's */
 const system = matchMedia('(prefers-color-scheme: dark)');

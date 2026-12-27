@@ -353,7 +353,7 @@ pub struct Guest {
 /// Which guest has to go when there are too many: first a wallet or command that has said nothing for ten seconds, the quietest of them; else
 /// the newest of the group that has the most places. If each has a group for itself, one of the newer half, as `dice` falls: whoever comes from very many
 /// networks then changes places mostly with himself, does not get those of nodes that have been here long, and cannot know how to stay.
-/// Up to v0.34.1 it was the one with the highest address, whoever that was (AUDIT_PREP F77).
+/// Up to v0.34.2 it was the one with the highest address, whoever that was (AUDIT_PREP F77).
 pub fn who_goes(guests: &[Guest], dice: u64) -> Option<u64> {
     let may = || guests.iter().filter(|g| !g.stays);
     let idle = may().filter(|g| !g.node && g.quiet > Duration::from_secs(10));

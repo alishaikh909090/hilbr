@@ -1,6 +1,6 @@
-# qchain smart contracts
+# Hilbr smart contracts
 
-Since v0.18 (protocol 3) a qchain network can run contracts: small WebAssembly programs that hold
+Since v0.18 (protocol 3) a Hilbr network can run contracts: small WebAssembly programs that hold
 their own storage and coins. They are written in Rust with the `qchain-sdk` crate here, compiled to
 WebAssembly, deployed with one transaction and called with others. Testnet software, not audited.
 
@@ -269,7 +269,7 @@ it called, too), payouts, events, and the coins sent with the call go back to th
 
 Contract results are part of consensus, so they must be identical on every validator:
 
-- wasmi (the interpreter) is pinned to one exact version; its fuel costs are qchain's gas costs. A
+- wasmi (the interpreter) is pinned to one exact version; its fuel costs are Hilbr's gas costs. A
   test (`gas_costs_are_pinned`) fails if they move.
 - Modules are compiled eagerly, so the cost of a call never depends on what ran before it.
 - Floating point, SIMD, threads, 64-bit memory, several memories, tail calls and start functions are

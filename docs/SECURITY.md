@@ -1,6 +1,6 @@
-# Security assumptions and known limitations (v0.34.1)
+# Security assumptions and known limitations (v0.34.2)
 
-qchain is a research prototype. It has **not** been independently audited. Nothing here is a claim of
+Hilbr is a research prototype. It has **not** been independently audited. Nothing here is a claim of
 production readiness. This file lists what the design assumes and what is known to be missing.
 
 ## Assumptions

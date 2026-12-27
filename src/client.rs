@@ -524,7 +524,7 @@ fn read_contract(wasm: &Path) -> Vec<u8> {
     });
     if !crate::vm::validate_code(&code) {
         eprintln!(
-            "{} is not a valid qchain contract (WebAssembly without floats or a start function, at most {} bytes)",
+            "{} is not a valid Hilbr contract (WebAssembly without floats or a start function, at most {} bytes)",
             wasm.display(),
             crate::vm::MAX_CODE_BYTES
         );
@@ -1352,7 +1352,7 @@ pub fn verify_anchor(dir: &Path, node: &str, txhex: &str, spv: Option<SpvArgs>) 
     let anchors = match anchors_in_tx(&raw, g.chain_id) {
         Ok(a) => a,
         Err(AnchorError::NoAnchor) => {
-            fail("no qchain anchor (QCH2) for this chain found in that transaction".into())
+            fail("no Hilbr anchor (QCH2) for this chain found in that transaction".into())
         }
         Err(AnchorError::WrongChain { expected, got }) => fail(format!(
             "REFUSED: that anchor is for chain id {got}, this chain is {expected} (replay from another network?)"

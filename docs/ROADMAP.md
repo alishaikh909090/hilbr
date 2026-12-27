@@ -1,6 +1,6 @@
 # Roadmap
 
-Status on 2026-12-27, v0.34.1. A prototype, not audited. The order is a plan, not a promise: a phase starts when the one
+Status on 2026-12-27, v0.34.2. A prototype, not audited. The order is a plan, not a promise: a phase starts when the one
 before it has passed its tests. What is done is in RELEASE_NOTES.md; nothing below is implemented unless it says so.
 
 | | Work | New chain needed? | Status |
@@ -40,6 +40,8 @@ explorer view; examples `counter`, `token`, `piggybank`, `dripper`, `standard_to
 ## Contracts, part B: rules, so only for a new chain (protocol 5)
 
 **In the draft:** points 1, 2 (time; the signature check is left out), 3 (a deposit; unused gas is not refunded, a trial run instead) and the lowest fee as a rule. Gas is measured in the cloud and on the laptop; blocks full of reads only in the cloud.
+
+**The name.** With this chain the program, its files and settings and the texts inside signatures change from qchain to Hilbr. The pages and documents have done so since v0.34.2.
 
 Decided and tested together, once, before the public testnet's first block, so that there is one new chain and not several. The choices and recommendations: PROPOSAL_PROTOCOL5.md.
 

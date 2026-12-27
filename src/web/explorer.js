@@ -361,7 +361,7 @@ function contractCard(c) {
     ['Made by', `${who(c.deployer)} in block ${blk(c.deployed_at)}`],
     ['Who can change the code', c.admin ? who(c.admin) : 'Nobody'],
     ['Code', `${fmt(c.code_bytes)} bytes of WebAssembly${c.upgraded_at ? `, replaced in block ${blk(c.upgraded_at)}` : ''} <span class="muted mono">${esc(c.code_hash)}</span>`],
-    ['Source', c.known ? `The same code as the example <span class="mono">${esc(c.known.name)}</span> in qchain ${esc(c.known.version)}, contracts/examples${c.admin ? '. Its admin can replace it' : ''}` : '<span class="muted">Unknown to this node. Whoever made it can publish the source, and anybody can compare: contracts/SOURCE_CHECK.md</span>'],
+    ['Source', c.known ? `The same code as the example <span class="mono">${esc(c.known.name)}</span> in Hilbr ${esc(c.known.version)}, contracts/examples${c.admin ? '. Its admin can replace it' : ''}` : '<span class="muted">Unknown to this node. Whoever made it can publish the source, and anybody can compare: contracts/SOURCE_CHECK.md</span>'],
     ['Storage', c.storage_listed === false ? 'Not listed by this node' : `${plural(c.storage_entries, 'entry', 'entries')}, ${fmt(c.storage_bytes)} bytes${c.deposit ? `. ${inCoins(c.deposit)} of deposits are kept for it` : ''}${c.storage.slice(0, 20).map((x) => `<div class="mono">${esc(x.key_text || x.key)} = ${esc(x.value)}</div>`).join('')}${c.storage_entries > 20 ? `<div class="muted">and ${fmt(c.storage_entries - 20)} more</div>` : ''}`]])}
   ${c.about ? '' : `<form class="ask" id="cv"><input id="cv-m" placeholder="Method, for example name" spellcheck="false" autocomplete="off" aria-label="Method"><input id="cv-i" placeholder="Input as hex, if it needs one" spellcheck="false" autocomplete="off" aria-label="Input"><button class="btn">Read for free</button></form>
   <div class="answer" id="cv-out" role="status"></div>`}</section>`;
@@ -424,7 +424,7 @@ async function route() {
     t.ready.catch(() => {}); t.finished.catch(() => {});
   } else put();
   const title = {blocks: 'Blocks', txs: 'Transactions', validators: 'Validators', faucet: 'Free test coins', block: 'Block ' + parts[1], tx: 'Transaction ' + short(parts[1]), address: 'Address ' + short(parts[1])}[name];
-  document.title = title ? `${title}, qchain` : 'qchain explorer';
+  document.title = title ? `${title}, Hilbr` : 'Hilbr explorer';
 }
 const sentence = (t) => { t = String(t); return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); };
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#/address/"]'); touched = a && (a.querySelector('.mark') || a.parentElement.closest('.who, .end') && a.parentElement.closest('.who, .end').querySelector('.mark')); }, true);

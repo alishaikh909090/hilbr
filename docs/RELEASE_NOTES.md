@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.34.2 — the new name: Hilbr (no rule changed)
+
+Not audited. **Nothing changes in the rules**, in the messages or on disk; it runs together with older versions.
+
+- **qchain is now called Hilbr**: in the wallet, the explorer, the documents and what the program says. The pages show the name only, drawn in wide letters, without the old sign.
+- **What still says `qchain`:** the program and its commands, file names, `QCHAIN_…` settings, and the texts inside signatures, addresses and hashes. The last cannot change on a chain that exists. All of it changes together with a new chain (protocol 5, ROADMAP.md). Wallets kept in a browser stay where they are.
+- **Checks:** the 33 of `tests/run-all.sh` that this can touch: all unit tests, the pages in a browser on networks of protocol 3 and 5, the independent JavaScript implementation, networks, contracts, anchoring, backups. The other 48 were run for v0.34.1 and not again; nothing they test has changed.
+
 ## v0.34.1 — a crowd of strangers slows the blocks down less, and a new node gets in (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages or on disk; it runs together with older versions.

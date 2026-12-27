@@ -1,4 +1,4 @@
-# QTS-1: the qchain token standard
+# QTS-1: the Hilbr token standard
 
 A token is a contract that keeps balances. If all tokens answer the same questions and take the same orders, a wallet can show and
 send any of them, and other contracts can use them. This page says what those are. It needs nothing of the chain itself: any
@@ -69,7 +69,7 @@ A token whose supply can grow must say so: `owner` returns the address that may,
 - **An event proves nothing.** Any contract can say that you got or sent something. Ask the contract with `balance_of`.
 - **The contract can lie as well.** `standard` says what it wants to be, not that it is honest. If it was deployed with an admin, the admin can replace
   its code: `GET /api/contract/<address>` shows the admin, and no one can hide it.
-- **Tokens nobody asked for** are often bait. The qchain wallet keeps them apart until their owner takes them into the list, and never shows a
+- **Tokens nobody asked for** are often bait. The Hilbr wallet keeps them apart until their owner takes them into the list, and never shows a
   movement "from you" that such a contract invented.
 
 ## Making one

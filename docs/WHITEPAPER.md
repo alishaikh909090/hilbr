@@ -1,4 +1,4 @@
-# qchain technical whitepaper (v0.34.1)
+# Hilbr technical whitepaper (v0.34.2)
 
 Status: research prototype. Not audited, not production-ready, no real value should ever depend on it.
 This document describes what the code in this repository does; anything not implemented is listed in
@@ -244,7 +244,7 @@ an OP_RETURN output. Implemented and tested offline: payload creation, strict ra
 chain-id replay protection, a fail-closed `checkpoints.txt` loader, and refusal by a node of any block that
 conflicts with a loaded checkpoint.
 
-qchain also verifies that an anchor transaction is *confirmed* (SPV, `src/spv.rs`): the
+Hilbr also verifies that an anchor transaction is *confirmed* (SPV, `src/spv.rs`): the
 transaction's txid (witness stripped; 64-byte transactions refused) must be in a BIP37 partial merkle tree
 (the format of Bitcoin Core's `gettxoutproof`; duplicate-subtree ambiguity CVE-2012-2459 refused), the tree must
 hash to the merkle root of the first header, and the headers must link and each meet its own proof-of-work
@@ -257,7 +257,7 @@ confirmations costs N blocks of mining at the stated difficulty, which the work 
 mainnet. On testnet (difficulty-1 blocks allowed) and signet (security is a block signature, not checked
 here) a proof shows the format only.
 
-**Published on a public network.** On 2026-12-14 the checkpoint for height 30 of a 4-validator qchain network
+**Published on a public network.** On 2026-12-14 the checkpoint for height 30 of a 4-validator Hilbr network
 (chain id 20261214, block `dd2df45ddff56b9e699fc7551afdf5afb5524d54b85c99a6284eab0693b082d1`) was published on
 Bitcoin testnet4 in transaction `fff94e32222ce79e5a11000527d91dc59c736aed320c4b8d1eb4775d82c0348c`
 (block 166456; https://blockstream.info/testnet4/tx/fff94e32222ce79e5a11000527d91dc59c736aed320c4b8d1eb4775d82c0348c). An observer node that replayed the network from its genesis verified it with

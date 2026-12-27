@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     meth=lambda m: f'#m-{m}'
     # explorer: the pool in its own words
     x.goto(A+"/#/address/"+POOL); x.wait_for_selector(meth("quote")); card=x.inner_text("#main")
-    assert "What it can do" in card and "nobody has checked" not in card and "The same code as the example exchange in qchain v" in card and "A pool of two sides where anybody can change one into the other" in card,card[:900]
+    assert "What it can do" in card and "nobody has checked" not in card and "The same code as the example exchange in Hilbr v" in card and "A pool of two sides where anybody can change one into the other" in card,card[:900]
     assert not x.query_selector("#cv") and not x.query_selector(meth("init"))
     x.click(meth("pool")+" summary"); until(x,f"document.querySelector('{meth('pool')} .answer').textContent.includes('Has a')"); t=x.inner_text(meth("pool")+" .answer")
     assert "nobody (all zeros)" in t and f"{10000*C:,}" in t and "500,000" in t and x.query_selector(f'{meth("pool")} .answer a[href="#/address/{RUPI}"]'),t
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
     me=p.evaluate("keys.address"); p.click("#b-faucet"); until(p,"document.getElementById('bal').textContent!=='0'")
     x.goto(A+"/#/address/"+POOL); x.wait_for_selector(meth("swap")); x.click(meth("swap")+" summary"); href=x.get_attribute(meth("swap")+" a","href"); assert href==f"/wallet#contract-{POOL}-swap",href
     p.goto("about:blank"); p.goto(A+href); p.fill("#upw","correct horse"); p.click("#b-unlock"); p.wait_for_selector("#c-pick"); assert p.input_value("#c-pick")=="swap" and p.is_visible("#c-amt") and not p.is_visible("#c-meth")
-    lab=p.inner_text("#c-fields"); assert all(w in lab for w in ("Side","Amount","Least","Last block")),lab; assert "This is the example exchange from qchain's own repository" in p.inner_text("#c-about")
+    lab=p.inner_text("#c-fields"); assert all(w in lab for w in ("Side","Amount","Least","Last block")),lab; assert "This is the example exchange from Hilbr's own repository" in p.inner_text("#c-about")
     def fill(*v):
         for i,s in enumerate(v): p.fill(f"#cf-{i}",s)
     fill("0","1000","","99999999"); p.click("#b-call"); until(p,"document.getElementById('m-act').textContent.includes('Least: write a whole number')"); assert p.evaluate("document.activeElement.id")=="cf-2" and not p.evaluate("document.getElementById('cf').open")

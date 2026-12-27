@@ -407,7 +407,7 @@ async function askAbout(pick) {
   if (ms.length) {
     says = {address: a, about: c.about};
     const group = (label, l) => (l.length ? `<optgroup label="${label}">${l.map((m) => `<option value="${esc(m.name)}">${esc(About.plain(m.name))}</option>`).join('')}</optgroup>` : '');
-    box.innerHTML = `${c.about.text ? `<p>${esc(c.about.text)}</p>` : ''}<p class="hint">${c.known ? `This is the example <span class="mono">${esc(c.known.name)}</span> from qchain's own repository, with exactly that code` : "These are the contract's own words. Nobody has checked them"}${c.admin ? `, and ${short(c.admin)} can replace its code` : ''}.</p>
+    box.innerHTML = `${c.about.text ? `<p>${esc(c.about.text)}</p>` : ''}<p class="hint">${c.known ? `This is the example <span class="mono">${esc(c.known.name)}</span> from Hilbr's own repository, with exactly that code` : "These are the contract's own words. Nobody has checked them"}${c.admin ? `, and ${short(c.admin)} can replace its code` : ''}.</p>
       <label>What to do<select id="c-pick">${group('Change something', ms.filter((m) => m.writes))}${group('Look something up, free', ms.filter((m) => !m.writes))}</select></label><div class="stack-in" id="c-fields"></div>`;
     if (pick && About.method(c.about, pick)) $('c-pick').value = pick;
     $('c-pick').onchange = drawMethod;
@@ -557,7 +557,7 @@ const COUNTS = {coin: [1, 1e6], decimals: [0, 6], min_fee: [1, 1e5], gas_per_uni
 const network = () => { try { return JSON.parse(store.get('qchain.network')); } catch { return null; } };
 /** Why this wallet file does not work with what a node says about itself; nothing if it does. */
 function strange(s) {
-  if (![1, 2, 3, 5].includes(s.protocol)) return s.protocol ? `This network has rules (protocol ${s.protocol}) that this wallet file does not know. A newer file may.` : 'This node is too old for a wallet file. It needs qchain 0.33 or later.';
+  if (![1, 2, 3, 5].includes(s.protocol)) return s.protocol ? `This network has rules (protocol ${s.protocol}) that this wallet file does not know. A newer file may.` : 'This node is too old for a wallet file. It needs Hilbr 0.33 or later.';
   for (const k in COUNTS) if (s[k] !== COUNTS[k][s.protocol >= 5 ? 1 : 0]) return 'This node counts coins in another way than its network does. Do not use it.';
   const was = network();
   return was && (was.chain !== s.chain_id || was.protocol !== s.protocol) ? `This node is on another network (${s.chain_id}) than the one you chose (${was.chain}). Your coins there are not the same coins.` : '';

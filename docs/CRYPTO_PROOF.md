@@ -1,6 +1,6 @@
-# Proof that qchain's cryptography and protocol work
+# Proof that Hilbr's cryptography and protocol work
 
-This shows, with tests anyone can re-run, that qchain really uses ML-DSA-65, SHA3-256, the hybrid
+This shows, with tests anyone can re-run, that Hilbr really uses ML-DSA-65, SHA3-256, the hybrid
 ML-KEM-768 + X25519 key exchange and ChaCha20-Poly1305, that each produces exactly the outputs the standards
 require, and that finality, slashing, delegation and Bitcoin checkpoints behave as documented, to the coin.
 It is evidence of correct implementation and use. It is **not** an audit: it does not prove the absence of
@@ -9,11 +9,11 @@ side channels, protocol flaws or bugs elsewhere.
 ## 1. Known-answer tests against NIST's own vectors
 
 Source: NIST's Automated Cryptographic Validation Protocol server, `github.com/usnistgov/ACVP-Server`,
-`gen-val/json-files` (the vectors NIST uses for FIPS 203/204/202 algorithm certification). The subset qchain
+`gen-val/json-files` (the vectors NIST uses for FIPS 203/204/202 algorithm certification). The subset Hilbr
 uses is in `tests/vectors/nist-acvp-subset.json`; the source commit is recorded inside it
 (`c719d09b…`, 1 December 2026). Test code: `src/kat.rs`.
 
-Every check compares qchain's output byte-for-byte with NIST's expected output, through the same functions the
+Every check compares Hilbr's output byte-for-byte with NIST's expected output, through the same functions the
 node uses (`crypto::Keypair::from_seed`, `crypto::verify`, `crypto::sha3`, `fips203::ml_kem_768`).
 
 | Algorithm | NIST test | Result |
@@ -27,7 +27,7 @@ node uses (`crypto::Keypair::from_seed`, `crypto::verify`, `crypto::sha3`, `fips
 | | Decapsulation, including tampered ciphertexts (implicit rejection) | 10 / 10 |
 | | Encapsulation-key check (values out of range) | 10 / 10 |
 | | Decapsulation-key check (hash mismatch) | 10 / 10 |
-| SHA3-256 (FIPS 202) | Byte-oriented messages | 151 / 151 (the other 1,043 NIST vectors use bit lengths; qchain only hashes whole bytes) |
+| SHA3-256 (FIPS 202) | Byte-oriented messages | 151 / 151 (the other 1,043 NIST vectors use bit lengths; Hilbr only hashes whole bytes) |
 | | Monte Carlo (100 x 1,000 chained hashes) | 100 / 100 |
 | | Long messages 1, 2, 4 and 8 GiB | 4 / 4 |
 | X25519 (RFC 7748) | Diffie-Hellman example and 1,000-iteration test | all match |
@@ -40,7 +40,7 @@ keyGen 25/25, sigGen 15 deterministic + 15 hedged, sigVer 15/15 (3 accepted, 12 
 vectors + Monte Carlo: all match. Changing one byte of a key or a signature in the vector file makes it report
 mismatches.
 
-Not tested because qchain does not use them: ML-DSA-44/87, ML-KEM-512/1024, HashML-DSA (pre-hash), the
+Not tested because Hilbr does not use them: ML-DSA-44/87, ML-KEM-512/1024, HashML-DSA (pre-hash), the
 "internal" ML-DSA interface.
 
 **The test really checks.** Changing one byte of the NIST data (an ML-DSA key, an ML-DSA signature, a
@@ -108,7 +108,7 @@ implementation bugs. File: `tests/vectors/wycheproof-chacha20-poly1305.json`. Te
 |---|---|
 | 256 valid (including RFC 8439) | encryption gives exactly the published ciphertext and tag; decryption the plaintext |
 | 60 invalid (modified tags, Poly1305 edge cases) | all rejected |
-| 9 with nonces other than 96 bits | not applicable: qchain only builds 96-bit nonces (a fresh key per connection and direction, counter nonce) |
+| 9 with nonces other than 96 bits | not applicable: Hilbr only builds 96-bit nonces (a fresh key per connection and direction, counter nonce) |
 
 One changed byte in a valid vector makes the test fail.
 
@@ -164,7 +164,7 @@ What is proven (`tests/proof_anchor.py`, with the independent `python-bitcoinlib
   50 bytes (Bitcoin Core relays up to 83).
 - `qchain verify-anchor` reads that transaction: MATCH (exit code 0). With one byte of the hash changed:
   MISMATCH with both full hashes (exit code 1). An anchor for a height the node has not reached: UNKNOWN
-  (exit code 3). A transaction without qchain data or for another chain id: refused.
+  (exit code 3). A transaction without Hilbr data or for another chain id: refused.
 - A node holding a checkpoint refuses a forged history signed with the genuine (old) validator keys, which a node
   without the checkpoint accepts (`qchain selftest`, "Bitcoin anchoring + long-range attack").
 
@@ -184,7 +184,7 @@ the script ran to the end. They now check every expected outcome and exit 1 on a
 ## 10. Limits of this evidence
 
 - The ML-DSA and ML-KEM code is the open-source `fips204` and `fips203` crates (versions 0.5.2 and 0.5.0); SHA3 is the
-  RustCrypto `sha3` crate. qchain does not implement these algorithms itself. Passing NIST vectors shows the
+  RustCrypto `sha3` crate. Hilbr does not implement these algorithms itself. Passing NIST vectors shows the
   outputs are correct; it is not a FIPS 140-3 module certification, and constant-time behaviour was not measured.
 - The wallet test checks the library versions installed from `package.json`; the bundled `src/wallet.js` was
   built from that package file but its exact bundled bytes were not re-tested separately.

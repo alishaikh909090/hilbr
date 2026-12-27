@@ -1,4 +1,4 @@
-# qchain architecture (v0.34.1)
+# Hilbr architecture (v0.34.2)
 
 ## 1. Source map
 

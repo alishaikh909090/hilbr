@@ -1,4 +1,4 @@
-//! qchain — post-quantum L1 blockchain prototype.
+//! Hilbr — post-quantum L1 blockchain prototype.
 
 use qchain::{client, demo, node};
 
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[command(
     name = "qchain",
     version,
-    about = "Post-quantum proof-of-stake blockchain: ML-DSA signatures, ML-KEM transport, BFT finality, slashing"
+    about = "Hilbr: post-quantum proof-of-stake blockchain: ML-DSA signatures, ML-KEM transport, BFT finality, slashing"
 )]
 struct Cli {
     #[command(subcommand)]
