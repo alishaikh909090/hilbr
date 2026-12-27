@@ -46,8 +46,8 @@ Start-Sleep 2; Carry
 Check (Until 120 { (Height 8720) -ge 3 -and (Height 8732) -ge 3 }) "blocks on both sides: $(Height 8720), $(Height 8732)"
 $s = Invoke-RestMethod -TimeoutSec 5 'http://127.0.0.1:8720/api/status'
 Check ($s.protocol -eq 6 -and $s.chain_id -eq 20270101) "protocol $($s.protocol), chain $($s.chain_id)"
-Check (Until 150 { Has $LogA 'is ghante' }) 'a line for the hour, after 100 payments'
-Check (-not (Has $LogA 'poori final nahi')) 'all of them final'
+Check (Until 150 { Has $LogA 'this hour' }) 'a line for the hour, after 100 payments'
+Check (-not (Has $LogA 'not all final')) 'all of them final'
 
 $h = Height 8720
 Check (StopSide 'b') 'the friend stops'
@@ -61,7 +61,7 @@ Check (Until 120 { (Height 8720) -gt ($stand + 2) }) "the friend starts again wi
 $p = @(Get-CimInstance Win32_Process -Filter "Name='qchain.exe'" | Where-Object { $_.CommandLine -match 'key val1 ' -and $_.CommandLine -match [regex]::Escape($A) })
 Check ($p.Count -eq 1) 'val1 found'
 if ($p.Count -eq 1) { Stop-Process -Id $p[0].ProcessId -Force }
-Check (Until 60 { Has $LogA 'val1 band ho gaya' }) 'a killed node is noticed'
+Check (Until 60 { Has $LogA 'val1 stopped' }) 'a killed node is noticed'
 Check (Until 60 { (Height 8721) -gt 0 }) 'and runs again'
 
 $old = Get-Content "$A\chain-invite.txt"
@@ -72,7 +72,7 @@ Side 'a' "$A\duo-chain.ps1"
 Check (Until 400 { (Test-Path "$A\chain-invite.txt") -and (Get-Content "$A\chain-invite.txt")[1] -ne $old[1] }) 'it starts again with a new link'
 Start-Sleep 2; Carry
 Check ((Get-Content "$A\chain-invite.txt")[3] -eq $old[3]) 'the same chain'
-Check (Until 30 { Has $LogB 'naya link' }) 'the friend takes the new link while it runs'
+Check (Until 30 { Has $LogB 'a new link has come' }) 'the friend takes the new link while it runs'
 Check (Until 150 { (Height 8720) -gt ($h + 3) -and (Height 8732) -gt ($h + 3) }) "the chain goes on after block ${h}: $(Height 8720), $(Height 8732)"
 $n = [Math]::Min((Height 8720), (Height 8732))
 Check ((Invoke-RestMethod "http://127.0.0.1:8720/api/block/$n").hash -eq (Invoke-RestMethod "http://127.0.0.1:8732/api/block/$n").hash) "the same block $n on both sides"

@@ -1,7 +1,7 @@
 # Shared by duo-test.ps1, duo-friend.ps1, backup.ps1 and backup-test.ps1.
 $script:Procs = @()
 function Say($m) { "[$(Get-Date -Format 'HH:mm:ss')] $m" | Add-Content $Log; Write-Host $m }
-function Ask($m) { "[$(Get-Date -Format 'HH:mm:ss')] KARNA HAI: $m" | Add-Content $Log; Write-Host ''; Write-Host "  >>> $m" -ForegroundColor Yellow; Write-Host '' }
+function Ask($m) { "[$(Get-Date -Format 'HH:mm:ss')] TO DO: $m" | Add-Content $Log; Write-Host ''; Write-Host "  >>> $m" -ForegroundColor Yellow; Write-Host '' }
 function StopAll { foreach ($p in $script:Procs) { try { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } } catch {} } }
 function KeepAwake {
     try {
@@ -27,7 +27,7 @@ function FindTunnel {
     $c = @(Get-Command cloudflared -CommandType Application -ErrorAction SilentlyContinue)
     if ($c.Count) { return $c[0].Path }
     foreach ($d in $env:ProgramFiles, ${env:ProgramFiles(x86)}) { $f = "$d\cloudflared\cloudflared.exe"; if (Test-Path $f) { return $f } }
-    throw 'cloudflared nahi mila: pehle install-cloudflared.bat double-click karein, phir ye dobara'
+    throw 'cloudflared was not found: double-click install-cloudflared.bat first, then this again'
 }
 function Arrived($pattern, $since, $folders) {  # newest file with this name saved after $since
     foreach ($f in @($folders | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -File -Filter $pattern } | Sort-Object LastWriteTime -Descending)) {
@@ -48,7 +48,7 @@ function BuildQchain {  # the version with backup and restore, from its source n
     }
     $tc = 'stable-x86_64-pc-windows-gnu'
     $env:PATH = "$env:USERPROFILE\.rustup\toolchains\$tc\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained;$env:USERPROFILE\.cargo\bin;$env:PATH"
-    Say "$name ban raha hai (5-8 minute)..."
+    Say "$name is being built (5 to 8 minutes)..."
     Push-Location $src
     $null = cmd /c "cargo +$tc build --release > `"$LogDir\backup-build.log`" 2>&1"
     $rc = $LASTEXITCODE; Pop-Location

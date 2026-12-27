@@ -38,18 +38,18 @@ function NewInvite {  # the link of an invitation that came since the last one, 
     $t = @(Get-Content $f | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if ($t.Count -lt 4 -or $t[0] -ne 'qchain-chain-invite-1' -or $t[1] -notmatch '^https://[a-z0-9-]+\.trycloudflare\.com$') { return $null }
     $script:Seen = $at
-    if ($t[2] -ne $Mine) { Say "ye invite kisi aur ki keys ke liye hai: $f"; return $null }
+    if ($t[2] -ne $Mine) { Say "this invitation is for the keys of somebody else: $f"; return $null }
     if (Test-Path $Genesis) {
-        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($Genesis)) -ne $t[3]) { Say "ye invite kisi aur chain ka hai: $f"; return $null }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($Genesis)) -ne $t[3]) { Say "this invitation is for another chain: $f"; return $null }
     } else { [IO.File]::WriteAllBytes($Genesis, [Convert]::FromBase64String($t[3])) }
     $t[1] | Set-Content -Encoding ascii $LinkFile
     (Get-Item $LinkFile).LastWriteTime = $at
     return $t[1]
 }
 if (-not (Test-Path $Genesis)) {
-    Ask "Ye file dost ko bhejein (WhatsApp ya email): $KeyFile"
+    Ask "Send this file to your friend (WhatsApp or email): $KeyFile"
     if (-not $env:DUO_STOP_FILE) { try { Start-Process explorer.exe "/select,`"$KeyFile`"" } catch {} }
-    Ask 'Phir dost ki chain-invite.txt ka intezar karein, aur usay isi folder mein ya Downloads mein save karein.'
+    Ask 'Then wait for chain-invite.txt from your friend, and save it in this folder or in Downloads.'
     while (-not (NewInvite)) { Start-Sleep 2 }
 } else { $null = NewInvite }
 $script:Tunnel = $null
@@ -65,21 +65,21 @@ foreach ($i in 2, 3) { StartNode $i }
 for ($s = 0; $s -lt 120 -and (Height 8732) -lt 0; $s++) { Start-Sleep 1 }
 $last = Height 8732
 if ($last -lt 0) { throw 'val2 did not start, see chain\out' }
-Say "chal raha hai, block $last. Explorer aur wallet: http://127.0.0.1:8732  Ye window khuli rehne dein; khatam karne ke liye Enter."
+Say "running, block $last. Explorer and wallet: http://127.0.0.1:8732  Keep this window open; press Enter to stop."
 $since = Get-Date; $away = $false; $met = $false; $shown = Get-Date; $restarts = 0
 while ($true) {
     if ($env:DUO_STOP_FILE) { if (Test-Path $env:DUO_STOP_FILE) { break } }
     elseif ([Console]::KeyAvailable) { if ([Console]::ReadKey($true).Key -eq 'Enter') { break } }
-    if (NewInvite) { Say 'naya link mil gaya, jurta hoon'; Connect }
+    if (NewInvite) { Say 'a new link has come, connecting'; Connect }
     if ($script:Tunnel.HasExited) { Start-Sleep 10; Connect }
     foreach ($i in 2, 3) {
-        if ($script:Nodes[$i].HasExited) { $p = $script:Nodes[$i]; Say "val$i band ho gaya (exit $($p.ExitCode)), dobara chalata hoon"; $script:Procs = @($script:Procs | Where-Object { $_.Id -ne $p.Id }); $restarts++; Start-Sleep 5; StartNode $i }
+        if ($script:Nodes[$i].HasExited) { $p = $script:Nodes[$i]; Say "val$i stopped (exit $($p.ExitCode)), starting it again"; $script:Procs = @($script:Procs | Where-Object { $_.Id -ne $p.Id }); $restarts++; Start-Sleep 5; StartNode $i }
     }
     $h = Height 8732
     if ($h -gt $last) {
-        if ($away -or -not $met) { Say "dono laptop jure hue hain, block $h"; $away = $false; $met = $true }
+        if ($away -or -not $met) { Say "both laptops are connected, block $h"; $away = $false; $met = $true }
         $last = $h; $since = Get-Date
-    } elseif (-not $away -and ((Get-Date) - $since).TotalSeconds -gt 120) { Say "2 minute se koi block nahi (block $last): dost ka laptop band hai, ya us ki nayi chain-invite.txt chahiye"; $away = $true }
+    } elseif (-not $away -and ((Get-Date) - $since).TotalSeconds -gt 120) { Say "no block for 2 minutes (block $last): the laptop of your friend is off, or you need the new chain-invite.txt"; $away = $true }
     if (((Get-Date) - $shown).TotalSeconds -ge 30) { Write-Host "  block $last"; $shown = Get-Date }
     Start-Sleep -Seconds 1
 }
@@ -89,9 +89,9 @@ if ($h -gt 0) { foreach ($n in @(@(1..[Math]::Max(1, [int][Math]::Floor($h / 500
 StopAll
 $bad = 0
 foreach ($v in 'val2', 'val3') { if ((C "db verify --dir `"$Net`" --key $v --deep") -ne 0) { $bad++; Say "  $v`: $(@($script:Out -split "`n" | Where-Object { $_ })[-1])" } }
-if (@(Select-String -Path (Join-Path $Files 'node*.txt*') -Pattern 'panicked|FATAL|SLASHED|equivocat').Count) { $bad++; Say '  node ke log mein crash ya saza hai' }
-Say "aakhri block $h; node dobara chale: $restarts"
+if (@(Select-String -Path (Join-Path $Files 'node*.txt*') -Pattern 'panicked|FATAL|SLASHED|equivocat').Count) { $bad++; Say '  a crash or a penalty is in the log of a node' }
+Say "last block $h; nodes started again: $restarts"
 foreach ($x in $hashes) { Say "  $x" }
 if ($bad) { Say "FRIEND: $bad FAILED" } else { Say 'FRIEND: CHECKS PASS' }
-Say 'Aage chalane ke liye START.bat dobara chalayein.'
-Ask "Ye file dost ko bhej dein: $Log"
+Say 'To go on, start START.bat again.'
+Ask "Send this file to your friend: $Log"

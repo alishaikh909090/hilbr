@@ -39,7 +39,7 @@ if (-not (Test-Path $Zip) -or -not (Test-Path $Packed) -or (Get-Content $Packed)
     Copy-Item (Join-Path $Root 'duo-chain-friend.txt') (Join-Path $Pack 'README.txt')
     Compress-Archive -Path $Pack -DestinationPath $Zip -Force
     $sum | Set-Content -Encoding ascii $Packed
-    Ask "Ye file dost ko bhejein: $Zip"
+    Ask "Send this file to your friend: $Zip"
 }
 
 function OpenTunnel {  # the link; Cloudflare sometimes refuses for a while
@@ -52,23 +52,23 @@ function OpenTunnel {  # the link; Cloudflare sometimes refuses for a while
             if ($m.Count) { return $m[0].Matches[0].Value }
         }
         Forget $script:Tunnel
-        Say 'Cloudflare ne link nahi diya, 5 minute baad dobara'
+        Say 'Cloudflare gave no link, trying again in 5 minutes'
         Start-Sleep 300
     }
-    throw 'Cloudflare se link nahi mila'
+    throw 'no link from Cloudflare'
 }
 function Forget($p) { try { if (-not $p.HasExited) { $p.Kill() } } catch {}; $script:Procs = @($script:Procs | Where-Object { $_.Id -ne $p.Id }) }
 function Invite {
     $script:Link = OpenTunnel
     $f = Join-Path $Root 'chain-invite.txt'
     @('qchain-chain-invite-1', $script:Link, (Get-Content (Join-Path $D 'friend2.pub')).Substring(0, 64), [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $Net 'genesis.bin')))) | Set-Content -Encoding ascii $f
-    Ask "Ye nayi file dost ko bhejein: $f"
+    Ask "Send this new file to your friend: $f"
     if (-not $env:DUO_STOP_FILE) { try { Start-Process explorer.exe "/select,`"$f`"" } catch {} }
 }
 
 if (-not (Test-Path (Join-Path $Net 'genesis.bin'))) {
     foreach ($v in 'val0', 'val1') { if (-not (Test-Path (Join-Path $K "$v.pub"))) { if ((C "keygen --plaintext --dir `"$Net`" --name $v") -ne 0) { throw "keygen: $($script:Out)" } } }
-    Ask 'Dost START.bat chalaye aur friend-chain-keys.txt aap ko bheje: usay Downloads mein ya is folder mein save karein.'
+    Ask 'Your friend starts START.bat and sends you friend-chain-keys.txt: save it in Downloads or in this folder.'
     $keys = $null; $since = (Get-Item $Packed).LastWriteTime
     while (-not $keys) {
         Start-Sleep 2
@@ -77,12 +77,12 @@ if (-not (Test-Path (Join-Path $Net 'genesis.bin'))) {
         $t = @(Get-Content $f | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ($t.Count -eq 3 -and $t[0] -eq 'qchain-friend-chain-keys-1' -and $t[1] -match '^[0-9a-fA-F]+$' -and $t[2] -match '^[0-9a-fA-F]+$') { $keys = $t }
     }
-    Say 'dost ki public keys mil gayin'
+    Say 'the public keys of your friend are here'
     $keys[1] | Set-Content -Encoding ascii (Join-Path $D 'friend2.pub')
     $keys[2] | Set-Content -Encoding ascii (Join-Path $D 'friend3.pub')
     $pubs = @((Join-Path $K 'val0.pub'), (Join-Path $K 'val1.pub'), (Join-Path $D 'friend2.pub'), (Join-Path $D 'friend3.pub')) -join ','
     if ((C "init --plaintext --dir `"$Net`" --pubkeys `"$pubs`" --wallets alice,bob,faucet --chain-id 20270101 --protocol 6") -ne 0) { throw "init: $($script:Out)" }
-    Say 'nayi chain ban gayi (protocol 6, chain 20270101)'
+    Say 'the new chain is made (protocol 6, chain 20270101)'
 }
 Invite
 $script:Nodes = @{}
@@ -94,29 +94,29 @@ foreach ($i in 0, 1) { StartNode $i }
 for ($s = 0; $s -lt 120 -and (Height 8720) -lt 0; $s++) { Start-Sleep 1 }
 $last = Height 8720
 if ($last -lt 0) { throw 'val0 did not start, see duo-chain\out' }
-Say "chal raha hai, block $last. Explorer: http://127.0.0.1:8720  Ye window khuli rehne dein; khatam karne ke liye Enter."
+Say "running, block $last. Explorer: http://127.0.0.1:8720  Keep this window open; press Enter to stop."
 $begin = $last; $since = Get-Date; $mark = Get-Date; $markAt = $last; $gap = 0.0; $away = $false; $restarts = 0; $met = $false; $loads = 0; $loadsOk = 0; $shown = Get-Date
 while ($true) {
     if ($env:DUO_STOP_FILE) { if (Test-Path $env:DUO_STOP_FILE) { break } }
     elseif ([Console]::KeyAvailable) { if ([Console]::ReadKey($true).Key -eq 'Enter') { break } }
     foreach ($i in 0, 1) {
-        if ($script:Nodes[$i].HasExited) { Say "val$i band ho gaya (exit $($script:Nodes[$i].ExitCode)), dobara chalata hoon"; Forget $script:Nodes[$i]; $restarts++; Start-Sleep 5; StartNode $i }
+        if ($script:Nodes[$i].HasExited) { Say "val$i stopped (exit $($script:Nodes[$i].ExitCode)), starting it again"; Forget $script:Nodes[$i]; $restarts++; Start-Sleep 5; StartNode $i }
     }
-    if ($script:Tunnel.HasExited) { Say 'tunnel khatam ho gaya, naya link banta hai'; Forget $script:Tunnel; Invite }
+    if ($script:Tunnel.HasExited) { Say 'the tunnel ended, making a new link'; Forget $script:Tunnel; Invite }
     $h = Height 8720
     if ($h -gt $last) {
         $g = ((Get-Date) - $since).TotalSeconds
-        if ($away -or -not $met) { Say "dono laptop jure hue hain, block $h"; $away = $false; $met = $true } else { $gap = [Math]::Max($gap, $g) }
+        if ($away -or -not $met) { Say "both laptops are connected, block $h"; $away = $false; $met = $true } else { $gap = [Math]::Max($gap, $g) }
         $last = $h; $since = Get-Date
-    } elseif ($met -and -not $away -and ((Get-Date) - $since).TotalSeconds -gt 120) { Say "2 minute se koi block nahi (block $last): dost ka laptop ya internet band hai. Chain intezar karti hai."; $away = $true }
+    } elseif ($met -and -not $away -and ((Get-Date) - $since).TotalSeconds -gt 120) { Say "no block for 2 minutes (block $last): the laptop or the internet of your friend is off. The chain waits."; $away = $true }
     if (((Get-Date) - $mark).TotalSeconds -ge $Hour) {
         $now = Get-Date
         if ($met -and -not $away) {
             $loads++
             $null = C "loadtest --dir `"$Net`" --node 127.0.0.1:9720 --from alice --txs 100"
-            if ($script:Out -match 'FINALIZED (\d+)/(\d+)' -and $Matches[1] -eq $Matches[2]) { $loadsOk++ } else { Say '  100 payments poori final nahi huin' }
+            if ($script:Out -match 'FINALIZED (\d+)/(\d+)' -and $Matches[1] -eq $Matches[2]) { $loadsOk++ } else { Say '  100 payments: not all final' }
         }
-        Say "block $last, is ghante $($last - $markAt) blocks, sab se lamba waqfa $([Math]::Round($gap, 1)) s"
+        Say "block $last, this hour $($last - $markAt) blocks, longest wait $([Math]::Round($gap, 1)) s"
         $mark = $now; $markAt = $last; $gap = 0.0
     }
     if (((Get-Date) - $shown).TotalSeconds -ge 30) { Write-Host "  block $last"; $shown = Get-Date }
@@ -132,9 +132,9 @@ foreach ($v in 'val0', 'val1') {
     if ((C "db verify --dir `"$Net`" --key $v --deep") -ne 0) { $bad++; Say "  $v`: $(@($script:Out -split "`n" | Where-Object { $_ })[-1])" }
 }
 $logs = Join-Path $Files 'node*.txt*'
-if (@(Select-String -Path $logs -Pattern 'panicked|FATAL|SLASHED|equivocat').Count) { $bad++; Say '  node ke log mein crash ya saza hai, duo-chain\out dekhein' }
+if (@(Select-String -Path $logs -Pattern 'panicked|FATAL|SLASHED|equivocat').Count) { $bad++; Say '  a crash or a penalty is in the log of a node, see duo-chain\out' }
 $late = @(Select-String -Path (Join-Path $Files 'node0-*.txt') -Pattern 'FINAL #\d+ .*round=[1-9]').Count
-Say "aakhri block $h, is dafa $($h - $begin) blocks; pehle leader ke baghair bane: $late; payments: $loadsOk/$loads dafa poori; node dobara chale: $restarts"
+Say "last block $h, $($h - $begin) blocks this time; made without the first leader: $late; payments: all final $loadsOk of $loads times; nodes started again: $restarts"
 if ($hashes.Count) { Say "  $($hashes[-1])" }
 if ($bad) { Say "DUO CHAIN: $bad FAILED" } else { Say 'DUO CHAIN: CHECKS PASS' }
-Say 'Aage chalane ke liye duo-chain.bat dobara chalayein.'
+Say 'To go on, start duo-chain.bat again.'

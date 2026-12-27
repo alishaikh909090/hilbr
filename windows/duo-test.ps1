@@ -32,7 +32,7 @@ if (-not $Exe) {
         }
         $Tc = 'stable-x86_64-pc-windows-gnu'
         $env:PATH = "$env:USERPROFILE\.rustup\toolchains\$Tc\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained;$env:USERPROFILE\.cargo\bin;$env:PATH"
-        Say "qchain v$Ver ban raha hai (5-8 minute)..."
+        Say "qchain v$Ver is being built (5 to 8 minutes)..."
         Push-Location $Src
         cmd /c "cargo +$Tc build --release > `"$LogDir\duo-build.log`" 2>&1"
         $rc = $LASTEXITCODE; Pop-Location
@@ -70,14 +70,14 @@ for ($try = 1; $try -le 12 -and -not $link; $try++) {
     if (-not $link) {
         try { $t.Kill() } catch {}
         $script:Procs = @($script:Procs | Where-Object { $_.Id -ne $t.Id })
-        if ($try -lt 12) { Say "Cloudflare ne link nahi diya, 5 minute baad dobara ($try/12)"; Start-Sleep 300 }
+        if ($try -lt 12) { Say "Cloudflare gave no link, trying again in 5 minutes ($try/12)"; Start-Sleep 300 }
     }
 }
-if (-not $link) { throw 'Cloudflare se link nahi mila' }
+if (-not $link) { throw 'no link from Cloudflare' }
 
 foreach ($v in 'val0', 'val1') { if ((C "keygen --plaintext --dir `"$Net`" --name $v") -ne 0) { throw "keygen: $($script:Out)" } }
-Ask "Ye file dost ko bhejein (WhatsApp document ya Google Drive): $Zip"
-Ask 'Dost README.txt parhe aur START.bat chalaye. Wo aap ko friend-keys.txt bhejega: usay Downloads mein ya is folder mein save karein.'
+Ask "Send this file to your friend (as a WhatsApp document or by Google Drive): $Zip"
+Ask 'Your friend reads README.txt and starts START.bat, then sends you friend-keys.txt: save it in Downloads or in this folder.'
 $folders = @($Root, (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'))
 $keys = $null
 while (-not $keys) {
@@ -87,7 +87,7 @@ while (-not $keys) {
     $t = @(Get-Content $f | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if ($t.Count -eq 3 -and $t[0] -eq 'qchain-friend-keys-1' -and $t[1] -match '^[0-9a-fA-F]+$' -and $t[2] -match '^[0-9a-fA-F]+$') { $keys = $t }
 }
-Say 'dost ki public keys mil gayin'
+Say 'the public keys of your friend are here'
 $K = Join-Path $Net 'keys'
 $keys[1] | Set-Content -Encoding ascii (Join-Path $D 'friend2.pub')
 $keys[2] | Set-Content -Encoding ascii (Join-Path $D 'friend3.pub')
@@ -101,14 +101,14 @@ $nodes = @()
 foreach ($i in 0, 1) { $nodes += Run $Exe "node --dir `"$Net`" --key val$i --listen 127.0.0.1:$(9710 + $i) --seeds 127.0.0.1:9710,127.0.0.1:9711 --http 127.0.0.1:$(8710 + $i)" (Join-Path $D "node$i.txt") }
 for ($k = 0; $k -lt 60 -and (Height 8710) -lt 0; $k++) { Start-Sleep 1 }
 if ((Height 8710) -lt 0) { throw 'val0 did not start, see node0.txt' }
-Ask "Ab ye file dost ko bhejein: $Invite"
+Ask "Now send this file to your friend: $Invite"
 try { Start-Process explorer.exe "/select,`"$Invite`"" } catch {}
-Say 'dost ke validators ka intezar...'
+Say 'waiting for the validators of your friend...'
 while ((Height 8710) -lt 3) {
     foreach ($p in $nodes) { if ($p.HasExited) { throw 'a node here stopped, see node0.txt / node1.txt' } }
     Start-Sleep 2
 }
-Check $true "dono laptop jur gaye, block $(Height 8710) final"
+Check $true "both laptops are connected, block $(Height 8710) final"
 
 function Watch($seconds) {  # blocks made, longest time without one
     $a = Height 8710; $last = $a; $t = Get-Date; $since = $t; $gap = 0.0
@@ -122,7 +122,7 @@ function Watch($seconds) {  # blocks made, longest time without one
 }
 $P0 = '127.0.0.1:9710'; $P1 = '127.0.0.1:9711'
 $w = Watch 60
-Check ($w.Blocks -ge 10) "60 second khali chain: $($w.Blocks) blocks, sab se lamba waqfa $($w.Gap) s"
+Check ($w.Blocks -ge 10) "60 seconds without payments: $($w.Blocks) blocks, longest wait $($w.Gap) s"
 $txs = 2000; if ($env:DUO_TXS) { $txs = [int]$env:DUO_TXS }
 $null = C "loadtest --dir `"$Net`" --node $P0 --from alice --txs $txs"
 $line = "$(@($script:Out -split "`n" | Where-Object { $_ -match 'FINALIZED' })[-1])"
@@ -131,27 +131,27 @@ $token = "$Src\contracts\build\token.wasm"; if ($env:QCHAIN_WASM) { $token = $en
 $null = C "deploy --dir `"$Net`" --node $P0 --from alice --wasm `"$token`" --arg u64:1000000 --arg str:T --name t"
 $ok = $script:Out -match 'contract SUCCEEDED'
 $null = C "call --dir `"$Net`" --node $P1 --from alice --contract t --method transfer --arg addr:bob --arg u64:5"
-Check ($ok -and $script:Out -match 'contract SUCCEEDED') 'smart contract deploy aur call'
+Check ($ok -and $script:Out -match 'contract SUCCEEDED') 'smart contract deployed and called'
 
-Ask 'DOST se kahein: apna WiFi BAND kare (sirf wo, aap nahi).'
+Ask 'Tell your FRIEND: switch your WiFi OFF (only the friend, not you).'
 $last = Height 8710; $since = Get-Date; $t0 = Get-Date
 while (((Get-Date) - $since).TotalSeconds -lt 30 -and ((Get-Date) - $t0).TotalMinutes -lt 20) { Start-Sleep -Milliseconds 500; $h = Height 8710; if ($h -gt $last) { $last = $h; $since = Get-Date } }
 $stopped = ((Get-Date) - $since).TotalSeconds -ge 30
-Check $stopped "dost ke baghair koi block final nahi hua (block $last par ruka, 30 s dekha)"
+Check $stopped "no block became final without the friend (stopped at block $last, watched for 30 s)"
 if ($stopped) {
     Start-Sleep 15
-    Check ((Height 8710) -eq $last) 'aur 15 second baad bhi wahin'
-    Ask 'DOST se kahein: WiFi WAPAS ON kare.'
+    Check ((Height 8710) -eq $last) 'and still there 15 seconds later'
+    Ask 'Tell your FRIEND: switch the WiFi ON again.'
     $t0 = Get-Date
     while ((Height 8710) -le ($last + 2) -and ((Get-Date) - $t0).TotalMinutes -lt 20) { Start-Sleep -Milliseconds 500 }
-    Check ((Height 8710) -gt ($last + 2)) "chain khud wapas chal pari, block $(Height 8710) ($([int]((Get-Date) - $t0).TotalSeconds) s, WiFi on karne ka waqt shamil)"
+    Check ((Height 8710) -gt ($last + 2)) "the chain went on by itself, block $(Height 8710) ($([int]((Get-Date) - $t0).TotalSeconds) s, with the time it took to switch the WiFi on)"
     $null = C "send --dir `"$Net`" --node $P0 --from alice --to bob --amount 7"
-    Check ($script:Out -match 'FINALIZED') 'us ke baad payment final'
+    Check ($script:Out -match 'FINALIZED') 'a payment after that is final'
 }
 $steady = 600; if ($env:DUO_STEADY) { $steady = [int]$env:DUO_STEADY }
-Say "ab $([Math]::Round($steady / 60, 1)) minute kuch nahi karna, dono laptop on rakhein..."
+Say "now nothing to do for $([Math]::Round($steady / 60, 1)) minutes, keep both laptops on..."
 $w = Watch $steady
-Check ($w.Blocks -ge $steady / 6) "$steady second: $($w.Blocks) blocks, sab se lamba waqfa $($w.Gap) s"
+Check ($w.Blocks -ge $steady / 6) "$steady seconds: $($w.Blocks) blocks, longest wait $($w.Gap) s"
 $h = Height 8710
 Say "block $h hash $((Invoke-RestMethod -TimeoutSec 5 "http://127.0.0.1:8710/api/block/$h").hash)"
 StopAll
@@ -160,7 +160,7 @@ foreach ($v in 'val0', 'val1') {
     Check ($rc -eq 0) "$v`: db verify --deep: $(@($script:Out -split "`n" | Where-Object { $_ })[-1])"
 }
 $x = @(Select-String -Path (Join-Path $D 'node*.txt*') -Pattern 'panicked|FATAL|slash|equivocat')
-Check ($x.Count -eq 0) "log mein koi crash ya double-sign nahi $(if ($x.Count) { $x[0].Line })"
-Ask 'DOST se kahein: apni window mein Enter dabaye (ya 2 minute ruke, khud ho jata hai) aur friend-result.txt aap ko bheje.'
+Check ($x.Count -eq 0) "no crash and no double signing in the logs $(if ($x.Count) { $x[0].Line })"
+Ask 'Tell your FRIEND: press Enter in the window (or wait 2 minutes, it happens by itself) and send you friend-result.txt.'
 if ($script:Failed -eq 0) { Say 'DUO TEST: ALL PASS' } else { Say "DUO TEST: $($script:Failed) FAILED" }
 Say "files: $D"

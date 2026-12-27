@@ -6,15 +6,15 @@ What it does on your laptop: runs two small programs (qchain.exe) and Cloudflare
 is open. It installs nothing itself, opens no port, and keeps everything in this folder. When you are done, close
 the window and delete the folder.
 
-Zaroorat: Windows 10 ya 11, internet, taqreeban 1 ghanta. Laptop charger par lagaye rakhein.
+You need Windows 10 or 11, internet, and about an hour. Keep the laptop on its charger.
 
-1. Zip ko Extract All karein (zip ke andar se na chalayein).
-2. install-cloudflared.bat double-click karein (sirf pehli dafa). Ye Cloudflare ka apna program hai.
-3. START.bat double-click karein. Windows "protected your PC" kahe to: More info, phir Run anyway.
-   (Sirf tab jab ye file aap ko us dost ne khud bheji ho jise aap jante hain.)
-4. Script friend-keys.txt banayegi. Wo file dost ko bhej dein. Us mein sirf public keys hain.
-5. Dost aap ko invite.txt bhejega. Usay isi folder mein (ya Downloads mein) save karein. Baqi khud chalega.
-6. Dost jab kahe WiFi band karein, phir wapas on karein.
-7. Aakhir mein jaanch khud shuru hoti hai (ya window mein Enter dabayein). Phir friend-result.txt dost ko bhej dein.
+1. Extract the whole zip ("Extract All"). Do not start anything from inside the zip.
+2. Double-click install-cloudflared.bat (only the first time). It installs Cloudflare's own program.
+3. Double-click START.bat. If Windows says "protected your PC": More info, then Run anyway.
+   (Only if this file came straight from a friend you know.)
+4. The script makes friend-keys.txt. Send that file to your friend. It holds public keys only.
+5. Your friend sends you invite.txt. Save it in this folder (or in Downloads). The rest happens by itself.
+6. When your friend says so, switch your WiFi off, and later on again.
+7. At the end the check starts by itself (or press Enter in the window). Then send friend-result.txt to your friend.
 
-"net\keys" folder kisi ko na bhejein: us mein aap ki private keys hain.
+Never send the folder "net\keys" to anyone: your private keys are in it.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Do the documents still say what the program does? Compared with the built binary and the source:
 commands and options in the documents and scripts, files and links they name, constants in PROTOCOL_SPEC.md, the version where the
-current one is named, environment variables, and lists that must be complete (modules, fuzz targets, test scripts).
+current one is named, environment variables, lists that must be complete (modules, fuzz targets, test scripts), and that no Urdu is left.
 What a sentence claims it cannot check.   usage: cargo build --release; python3 tests/docs.py"""
 import glob, os, re, subprocess, sys
 
@@ -92,6 +92,14 @@ for f in docs:
         for t in set(re.findall(r"cargo test (?:--release )?([a-z_]+)\b", rd(f))):
             if t not in src:
                 bad.append(f"{f}: no test {t}")
+# everything people read is in English: words of Roman Urdu, and letters of the Arabic script outside the tests that need them
+urdu = re.compile(r"\b(nahi|nahin|hain|hai|hoon|karein|karo|kare|kya|dost|dabayein|bhejein|mein|dobara|chal|chala|chali|raha|rahi|gaya|gayi|khatam|phir|aur|agar|lekin|abhi|wapas|usay|zaroorat|purana|purani|naya|nayi|theek)\b", re.I)
+for f in files:
+    if f.endswith((".rs", ".js", ".mjs", ".html", ".css", ".md", ".txt", ".bat", ".ps1", ".sh", ".py", ".toml", ".yml")) and f not in ("tests/docs.py", "src/wallet.js") and "/fixtures/" not in f:
+        for i, l in enumerate(rd(f).split("\n"), 1):
+            m = urdu.search(l) or (f not in ("src/rules.rs", "src/tokens.rs") and re.search("[\u0600-\u06ff]", l))
+            if m and len(l) < 5000:
+                bad.append(f"{f}:{i}: not English: {m[0]}: {l.strip()[:80]}")
 print("\n".join("  FAIL: " + b for b in bad))
 print(f"{len(docs)} documents, {len(scripts)} scripts, {len(opts)} commands, {n} constants")
 print("DOCS: FAILED" if bad else "DOCS: ALL PASS")
