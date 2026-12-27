@@ -21,6 +21,7 @@ root after the block before it, so equal hashes mean equal states. At the end ev
 
 Writes one JSON line per sample and per event to OUT/soak.jsonl.
 usage: HOURS=3 python3 tests/soak.py OUT
+KINDS="damage kill": only these faults.
 B3=<binary>: val3 runs another build, e.g. the last release, to test both versions in one network.
 """
 import json, os, random, re, signal, subprocess, sys, threading, time, urllib.request
@@ -226,6 +227,9 @@ def fault(kind, i):
             for _ in range(rnd.choice([1, 20, 300])):
                 f.seek(rnd.randrange(n))
                 f.write(rnd.randbytes(1))
+        # what was set aside for earlier damage does not count for this
+        q = f"{D}/node-val{i}/quarantine"
+        aside[i] = len([n for n in os.listdir(q) if n.endswith("trees.redb")]) if os.path.isdir(q) else 0
         hurt.add(i)
         start(i)
     elif kind == "all":
@@ -270,7 +274,7 @@ threads += [threading.Thread(target=tokens, args=(c,)) for c in callers]
 put("start", hours=HOURS, modes=[" ".join(m) or "in memory" for m in MODE])
 for t in threads:
     t.start()
-kinds = ["restart", "kill", "kill", "pause", "away", "damage", "all"]
+kinds = os.environ.get("KINDS", "restart kill kill pause away damage all").split()
 end = T0 + HOURS * 3600
 try:
     while time.time() + 60 < end and len(failures) < 20:
