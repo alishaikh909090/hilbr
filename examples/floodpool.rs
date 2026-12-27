@@ -1,7 +1,7 @@
-//! Bounded-concurrency load tool for the thousands-of-addresses test (not committed): cycles through many local target
+//! Load for `tests/many_peers.py`, on this computer only: cycles through many local target
 //! addresses (each becomes a distinct source the node sees) with a fixed worker pool, doing the real handshake + Hello, so a
 //! node sees tens of thousands of distinct source groups without the attacker needing one thread per address.
-//! args: <chain> <seconds> <workers> <base_port,base_port,...> <N addresses> <mode: hello|churn>
+//! args: <chain> <seconds> <workers> <base_port,base_port,...> <N addresses> <mode: hold|churn>
 use qchain::crypto::Keypair;
 use qchain::p2p::{Msg, connect};
 use std::net::TcpStream;
@@ -23,9 +23,13 @@ fn main() {
     for _ in 0..workers {
         let (ok, done, next, ports) = (ok.clone(), done.clone(), next.clone(), ports.clone());
         hs.push(std::thread::spawn(move || {
+            let me = Keypair::generate(); // one for all its calls: a new one each time would slow down the attacker, not the node
             while Instant::now() < end {
                 let i = next.fetch_add(1, Relaxed) % n;
                 let a = i / 250;
+                if a == 116 {
+                    continue; // 127.x is this computer, which is never limited
+                }
                 let b = i % 250;
                 let addr = format!("{}.{}.0.1:{}", 11 + a, b, ports[i % ports.len()]);
                 done.fetch_add(1, Relaxed);
@@ -36,7 +40,7 @@ fn main() {
                     Ok(s) => s,
                     Err(_) => continue,
                 };
-                if let Ok((mut r, mut w, _)) = connect(s, &Keypair::generate(), chain) {
+                if let Ok((mut r, mut w, _)) = connect(s, &me, chain) {
                     ok.fetch_add(1, Relaxed);
                     let _ = w.send(&Msg::Hello {
                         height: 0,

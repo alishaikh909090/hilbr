@@ -3,7 +3,9 @@
 //! becomes final while there is load (found between two home connections, BENCHMARKS.md 2026-12-23).
 use crate::p2p::Msg;
 use std::collections::VecDeque;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 /// Messages of each kind that may wait. More of the first kind: the peer is too slow and is dropped.
 /// More transactions: the new one is not relayed to it. If it is put in a block, the peer asks for it.
@@ -57,6 +59,8 @@ struct Queue {
     blocks_out: bool,
     /// a thread is reading old blocks for this peer
     promised: bool,
+    /// `Later` will wake the connection
+    later: bool,
     senders: usize,
     closed: bool,
 }
@@ -78,8 +82,47 @@ pub fn outbox() -> (Outbox, Drain) {
     (Outbox(s.clone()), Drain(s))
 }
 
+/// How long what is told to every stranger waits, so that validators have it first and more of it goes at once.
+const WAIT: Duration = Duration::from_millis(10);
+/// Then one stranger after the other is woken, so far apart: 128 of them in an eighth of a second.
+const APART: Duration = Duration::from_millis(1);
+/// Wakes strangers' connections a little later and not all at the same moment. Each vote and proposal goes to every node, and with 128 strangers connected
+/// that made 128 threads ready to run at once, before those that serve the validators: every block took longer (AUDIT_PREP F76).
+pub struct Later(Sender<(Instant, Outbox)>);
+impl Later {
+    pub fn begin() -> Later {
+        let (tx, rx) = channel::<(Instant, Outbox)>();
+        std::thread::spawn(move || {
+            let mut last = Instant::now();
+            for (since, o) in rx {
+                // where a short sleep takes longer than asked, the next ones make up for it
+                let at = (since + WAIT).max(last + APART);
+                std::thread::sleep(at.saturating_duration_since(Instant::now()));
+                last = at;
+                o.0.0.lock().unwrap().later = false;
+                o.0.1.notify_one();
+            }
+        });
+        Later(tx)
+    }
+}
+
 impl Outbox {
+    /// Like `send`, but it may take a seventh of a second until it goes. What was sent earlier still goes earlier.
+    pub fn send_later(&self, m: Msg, l: &Later) -> Result<(), Full> {
+        self.put(m)?;
+        let new = !std::mem::replace(&mut self.0.0.lock().unwrap().later, true);
+        if new && l.0.send((Instant::now(), self.clone())).is_err() {
+            self.0.1.notify_one();
+        }
+        Ok(())
+    }
     pub fn send(&self, m: Msg) -> Result<(), Full> {
+        self.put(m)?;
+        self.0.1.notify_one();
+        Ok(())
+    }
+    fn put(&self, m: Msg) -> Result<(), Full> {
         let mut q = self.0.0.lock().unwrap();
         if q.closed {
             return Ok(()); // the connection is over; the node hears of that separately
@@ -95,7 +138,6 @@ impl Outbox {
         } else {
             return Err(Full);
         }
-        self.0.1.notify_one();
         Ok(())
     }
     /// Old blocks are being read for this peer (or, with `false`, there are none).
@@ -182,6 +224,59 @@ mod tests {
         let (o, _d) = outbox();
         o.send(Msg::HaveTxs(vec![[7; 32]; 2_000_000])).unwrap();
         assert_eq!(o.send(Msg::GetPeers), Err(Full));
+    }
+
+    /// What everybody is told goes out in its order, together, and soon; an answer takes what waits with it at once.
+    #[test]
+    fn strangers_are_told_a_little_later() {
+        let l = Later::begin();
+        let all: Vec<_> = (0..100)
+            .map(|_| {
+                let (o, mut d) = outbox();
+                let t = std::thread::spawn(move || {
+                    let first = d.next().unwrap();
+                    let at = Instant::now();
+                    (first, d.0.0.lock().unwrap().first.len(), at)
+                });
+                (o, t)
+            })
+            .collect();
+        std::thread::sleep(Duration::from_millis(100));
+        let begun = Instant::now();
+        for (o, _) in &all {
+            o.send_later(Msg::GetPeers, &l).unwrap();
+            o.send_later(Msg::GetStatus, &l).unwrap();
+        }
+        let mut times = vec![];
+        for (o, t) in all {
+            let (m, more, at) = t.join().unwrap();
+            assert!(matches!(m, Msg::GetPeers) && more == 1);
+            times.push(at - begun);
+            assert!(o.send_later(Msg::GetPeers, &l).is_ok()); // to one that has gone
+        }
+        assert!(times[0] >= WAIT && times[99] >= WAIT + APART * 99);
+        assert!(times[99] < Duration::from_secs(2));
+        // again and again, not only once
+        let (o, d) = outbox();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for m in d {
+                tx.send(m).unwrap();
+            }
+        });
+        for _ in 0..3 {
+            o.send_later(Msg::GetPeers, &l).unwrap();
+            assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (o, mut d) = outbox();
+        let begun = Instant::now();
+        let (slow, _rx) = channel();
+        o.send_later(Msg::GetPeers, &Later(slow)).unwrap(); // one that never gets there
+        o.send(Msg::GetStatus).unwrap();
+        assert!(matches!(d.next(), Some(Msg::GetPeers)));
+        assert!(matches!(d.next(), Some(Msg::GetStatus)));
+        assert!(begun.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

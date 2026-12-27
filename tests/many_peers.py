@@ -1,108 +1,115 @@
 #!/usr/bin/env python3
-"""Thousands of addresses, each in its own /16 group, against a v0.34 node (AUDIT_PREP F64, F65, eclipse). Root, Linux: it adds the
-addresses to lo itself and raises the ephemeral port range above the test's ports. MANY sets how many (default 1500; tested to 50000). L1 uses examples/floodpool (a bounded worker pool), so the
-attacker needs ~WORKERS threads, not one per address; attacker and nodes share
-this computer's CPU, so the block rate says little about an attacker with computers of his own.
+"""Connections from thousands of addresses, nearly all in /16 groups of their own (AUDIT_PREP "Thousands of addresses"). Root, Linux, two
+CPU cores: the nodes run on the first, the attacker (examples/floodpool, at full speed) on the second, so that he takes no time from them, as
+if he had a computer of his own. No node talks over 127.0.0.1, which is never limited and never sent away.
 
-  L1. Slot flood: from MANY addresses, one connection each that finishes the handshake and sends Hello, to two of the four validators.
-      The validators must keep finalizing, memory must stay bounded, and a fresh node must still join and sync during the flood.
-  L2. Address-book flood (eclipse): the fresh node's only seed is a real validator, and at most 1,500 strangers each name 1,000 invented nodes.
-      The node must still sync, and none of the invented addresses may end up in its saved address book (peers.txt).
+  L1. Handshakes from MANY addresses to all four validators. At least half of the usual blocks must come, memory stay below 400 MB.
+  L2. Meanwhile a validator is stopped and started again: the others must take it back, and it must sign.
+  L3. Meanwhile a new node comes from an address nobody knows. How long it takes to get in and to catch up is printed; it must within JOIN s.
+  L4. The new node's only seed is real, and up to 1,500 strangers name 1,000 invented nodes each: it must catch up, and keep none of them.
 
-usage: sudo MANY=1500 python3 tests/many_peers.py   (B=<binary>, I=<the example intruder>)"""
-import json, os, re, subprocess, sys, threading, time
+usage: cargo build --release --examples && sudo python3 tests/many_peers.py
+[MANY=1500] [WORKERS=500] [MODE=hold|churn] [JOIN=120] [ONLY=1 stops after L3] [B=<binary>] [I= and FLOOD=<the two examples>]"""
+import os, re, subprocess, time
 import livenet
 from livenet import Net, ROOT, P, ok, finish
 
-I = os.environ.get("I", ROOT + "/target/release/examples/intruder")
-FLOOD = os.environ.get("FLOOD", ROOT + "/target/release/examples/floodpool")
-WORKERS = int(os.environ.get("WORKERS", "500"))
-MANY = int(os.environ.get("MANY", "1500"))
-CHAIN = 7777
-# each address a distinct /16 group (distinct first two octets), public range, on lo
+E = lambda n, d: os.environ.get(n, d)
+I, FLOOD = E("I", ROOT + "/target/release/examples/intruder"), E("FLOOD", ROOT + "/target/release/examples/floodpool")
+MANY, WORKERS, MODE, JOIN = int(E("MANY", "1500")), int(E("WORKERS", "500")), E("MODE", "hold"), int(E("JOIN", "120"))
+os.sched_setaffinity(0, {0})  # and with it every node started below
+SECS = 75 + JOIN
+VAL, NEW = [f"223.{i}.0.1" for i in range(4)], "222.7.0.1"  # 222 and 223 are not among the attacker's
 ADDRS = [f"{11 + i // 250}.{i % 250}.0.1" for i in range(MANY)]
-# one batch, not one subprocess per address (50000 would take minutes otherwise)
-batch = "".join(f"addr add {a}/32 dev lo\n" for a in ADDRS)
-subprocess.run(["ip", "-batch", "/dev/stdin"], input=batch, text=True, stderr=subprocess.DEVNULL)
-# keep the node's fixed ports out of the ephemeral range, or a dial's source port can steal one
-subprocess.run(["sysctl", "-w", "net.ipv4.ip_local_port_range=20000 65000"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-SECS = 55
+have = set(re.findall(r"inet ([\d.]+)/", subprocess.run(["ip", "-4", "addr", "show", "dev", "lo"], capture_output=True, text=True).stdout))
+subprocess.run(["ip", "-batch", "-"], input="".join(f"addr add {a}/32 dev lo\n" for a in [*VAL, NEW, *ADDRS] if a not in have), text=True, check=True)
+# a call must not take one of the nodes' ports as its own
+subprocess.run(["sysctl", "-w", "net.ipv4.ip_local_port_range=20000 65000"], stdout=subprocess.DEVNULL)
 
 
-def rss(pid):
-    try:
-        return int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{pid}/status").read())[1]) / 1024
-    except Exception:
-        return 0
-
-
-def intr(what, each, ips, port):
-    p = subprocess.Popen([I, what, str(CHAIN), str(SECS), str(each), ",".join(f"{ip}:{port}" for ip in ips)],
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+def attack(*cmd):
+    p = subprocess.Popen(["taskset", "-c", "1", *map(str, cmd)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     livenet.running.add(p)
     return p
 
 
-# ---- L1: slot flood against two validators ----
-n = Net("many", "alice,faucet,w")
-for i in range(4):
-    n.start(i, listen=f"0.0.0.0:{P+i}", external=f"127.0.0.1:{P+i}", *(["--faucet", "faucet"] if i == 0 else []))
-assert n.wait("first blocks", lambda: n.h(0) >= 3 and n.h(3) >= 3), "no first blocks"
-maxrss = [max(rss(n.p[i].pid) for i in range(4))]
+def mb(pid):
+    try:
+        return int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{pid}/status").read())[1]) / 1024
+    except (OSError, TypeError):
+        return 0
 
 
-def rate(secs):
-    a = n.h(0); t = time.time(); time.sleep(secs); return (n.h(0) - a) / (time.time() - t)
+def cpu(pid):
+    f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+    return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
 
 
-calm = rate(10)
-print(f"L1: {MANY} addresses, each its own /16 group; calm {calm:.2f} blocks/s", flush=True)
-flood = subprocess.Popen([FLOOD, str(CHAIN), str(SECS), str(WORKERS), f"{P+0},{P+1}", str(MANY), "hold"],
-                         stdout=subprocess.PIPE, text=True)
-livenet.running.add(flood)
-stop = [False]
+def network(name):
+    n = Net(name, "alice,faucet,w")
+    n.go = lambda i: n.start(i, listen=f"0.0.0.0:{P+i}", external=f"{VAL[i]}:{P+i}", seeds=",".join(f"{VAL[j]}:{P+j}" for j in range(4) if j != i))
+    for i in range(4):
+        n.go(i)
+    assert n.wait("first blocks", lambda: min(n.h(0), n.h(3)) >= 3), "no first blocks"
+    return n
 
 
-def watch():
-    while not stop[0]:
-        maxrss[0] = max(maxrss[0], *(rss(n.p[i].pid) for i in range(4)))
-        time.sleep(0.3)
+def rate(n, secs):
+    h, t, c, top = n.h(0), time.time(), [cpu(n.p[i].pid) for i in range(4)], 0
+    while time.time() < t + secs:
+        top = max(top, *(mb(n.p[i].pid) for i in range(4)))
+        time.sleep(0.5)
+    d = time.time() - t
+    return (n.h(0) - h) / d, top, sum(cpu(n.p[i].pid) - c[i] for i in range(4)) / d
 
 
-th = threading.Thread(target=watch); th.start()
-time.sleep(10)
-got = rate(SECS - 25)
-n.start(50, key="w", listen=f"0.0.0.0:{P+50}", external=f"127.0.0.1:{P+50}", seeds=f"127.0.0.1:{P}")
-joined = n.wait("w joins under the flood", lambda: n.h(50) >= n.h(0) - 2 > 0, 40)
-stop[0] = True; th.join()
-floodout = flood.communicate()[0].strip()
-alive = all(n.p[i].poll() is None for i in range(4))
-ok(alive and got > calm / 2, f"validators keep finalizing: {got:.2f} blocks/s (calm {calm:.2f}); flood: {floodout}")
-ok(maxrss[0] < 400, f"memory stays bounded: {maxrss[0]:.0f} MB with {MANY} distinct source groups")
-ok(joined, "a fresh node on this computer (127.0.0.1, never sent away) joins and syncs during the flood")
+def join(n, seed, secs):
+    "seconds until the new node has a block, and until it has them all"
+    t, first = time.time(), None
+    n.start(50, key="w", listen=f"0.0.0.0:{P+50}", external=f"{NEW}:{P+50}", seeds=seed)
+    while time.time() < t + secs:
+        h = n.h(50)
+        first = first or (time.time() - t if h > 0 else None)
+        if h > 0 and h >= n.h(0) - 2:
+            return first, time.time() - t
+        time.sleep(0.5)
+    return first, None
+
+
+n = network("many")
+calm, m0, c0 = rate(n, 20)
+print(f"without an attack: {calm:.2f} blocks/s, {m0:.0f} MB, the four nodes use {100*c0:.0f}% of their core", flush=True)
+f = attack(FLOOD, 7777, SECS, WORKERS, ",".join(str(P + i) for i in range(4)), MANY, MODE)
+time.sleep(5)
+got, top, c1 = rate(n, 30)
+ok(got > calm / 2, f"L1 {MANY} addresses, {MODE}: {got:.2f} blocks/s, the nodes use {100*c1:.0f}% of their core")
+ok(top < 400, f"L1 at most {top:.0f} MB")
+n.stop(3)
+time.sleep(3)
+n.go(3)
+back = n.wait("validator back", lambda: n.h(3) >= n.h(0) - 2 > 0, 30)
+ok(back, "L2 a validator that starts again is taken back")
+first, all_ = join(n, f"{NEW}:{P}", JOIN)
+said = lambda x: "never" if x is None else f"after {x:.0f} s"
+ok(all_ is not None, f"L3 a new node from an unknown address: first block {said(first)}, all of them {said(all_)}")
+ok(all(n.p[i].poll() is None for i in range(4)), "all validators still run")
+f.kill()
+print("  the attacker did not end by himself" if f.returncode is None else "", flush=True)
 for i in list(n.p):
     n.stop(i)
+if E("ONLY", ""):
+    finish("MANY PEERS")
 
-# ---- L2: address-book flood (eclipse) ----
-m = Net("many-book", "alice,faucet,w")
-for i in range(4):
-    m.start(i, listen=f"0.0.0.0:{P+i}", external=f"127.0.0.1:{P+i}")
-assert m.wait("first blocks", lambda: m.h(0) >= 3 and m.h(3) >= 3), "no first blocks (L2)"
-m.start(50, key="w", listen=f"0.0.0.0:{P+50}", external=f"127.0.0.1:{P+50}", seeds=f"127.0.0.1:{P}")
+m = network("many-book")
+few = ADDRS[:1500]
+m.start(50, key="w", listen=f"0.0.0.0:{P+50}", external=f"{NEW}:{P+50}", seeds=f"{NEW}:{P}")
 time.sleep(1)
-flood = [intr("addresses", 1, ADDRS[:min(len(ADDRS), 1500)], P + 50)]
-synced = m.wait("w syncs through the address-book flood", lambda: m.h(50) >= m.h(0) - 2 > 0, SECS - 5)
-[a.communicate() for a in flood]
-book = ""
-try:
-    book = open(f"{m.d}/node-w/peers.txt").read()
-except Exception:
-    pass
-kept = [l for l in book.splitlines() if l and not l.startswith("#")]
-invented = [a for a in kept if not a.startswith("127.0.0.1")]
-ok(synced, f"the fresh node syncs though {min(MANY, 1500)} strangers flood it with invented addresses")
-ok(not invented, f"no invented address reaches the saved book ({len(invented)} of {len(kept)})")
+f = attack(I, "addresses", 7777, 50, 1, ",".join(f"{a}:{P+50}" for a in few))
+ok(m.wait("caught up", lambda: m.h(50) >= m.h(0) - 2 > 0, 45), f"L4 the new node catches up though {len(few)} strangers name invented nodes")
+f.wait()
+book = [l for l in open(f"{m.d}/node-w/peers.txt").read().splitlines() if l and l[0] != "#"]
+bad = [a for a in book if a.split(":")[0] not in [*VAL, NEW]]
+ok(not bad, f"L4 no invented node in its address book ({len(bad)} of {len(book)})")
 for i in list(m.p):
     m.stop(i)
-
 finish("MANY PEERS")

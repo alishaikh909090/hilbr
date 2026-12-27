@@ -7,12 +7,13 @@ use crate::inbox::{Door, Flow};
 use crate::node::Ev;
 use crate::outbox::outbox;
 use crate::p2p::{self, Msg};
-use crate::peers::{self, Book, MAX_OUTBOUND};
+use crate::peers::{self, Book, Group, MAX_OUTBOUND, group};
 use rand_core::{OsRng, RngCore};
 use std::collections::HashMap;
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,6 +31,8 @@ const HS_REFILL: Duration = Duration::from_secs(2);
 const MAX_CONCURRENT_HANDSHAKES: usize = 32;
 /// One that takes longer than this has to go when somebody else comes and there is no room. On a good line it takes a few hundredths of a second.
 const HS_USUAL: Duration = Duration::from_secs(1);
+/// Between the handshakes of two strangers. Each costs about a millisecond of work.
+const HS_APART: Duration = Duration::from_millis(10);
 const BAN_TIME: Duration = Duration::from_secs(60);
 /// So many banned identities from one address in STRIKES_IN, and the address is banned for that time.
 const STRIKES: u32 = 3;
@@ -132,6 +135,13 @@ impl HsLimiter {
             false
         }
     }
+    /// There was no room, so nothing was done for this one: it may ask again. Without this, whoever comes from one address gets fewer chances in a
+    /// crowd than the crowd does.
+    fn give_back(&mut self, ip: IpAddr) {
+        if let Some((tokens, _)) = self.buckets.get_mut(&ip) {
+            *tokens = (*tokens + 1.0).min(HS_BURST);
+        }
+    }
 }
 
 /// Who may not come back for a while.
@@ -167,27 +177,110 @@ impl Bans {
     }
 }
 
-/// Strangers' handshakes in progress: when they began, and how to end them.
+/// Who comes in, best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Trust {
+    /// from this computer, from where an active validator was connected, or an address the operator named
+    Known,
+    /// a node has answered there
+    Good,
+    Stranger,
+}
+/// The lowest goes first. Of those that are trusted alike, whoever's group had no turn yet, then the one whose last turn was longest ago.
+type Rank = (Trust, Option<Instant>);
+
+/// A handshake in progress.
+struct Coming {
+    n: u64,
+    begun: Instant,
+    s: Arc<TcpStream>,
+    group: Group,
+    rank: Rank,
+    /// it waits for its turn
+    call: Option<Sender<()>>,
+}
 #[derive(Default)]
-struct Handshakes(Mutex<Vec<(u64, Instant, Arc<TcpStream>)>>);
+struct Hall {
+    l: Vec<Coming>,
+    /// when a group had its last turn
+    turns: HashMap<Group, Instant>,
+}
+/// Handshakes in progress. The work for strangers is done for one after the other, `HS_APART`, so that no number of them takes more than a small part
+/// of one processor or comes all at the same moment: with a thread for each at once, blocks stopped for up to three seconds (AUDIT_PREP F76).
+#[derive(Default)]
+struct Handshakes(Mutex<Hall>, Condvar);
 impl Handshakes {
-    /// Take a place, if need be that of the one that has tried longest. None: all places are taken by some that have just begun.
-    fn begin(&self, n: u64, s: &Arc<TcpStream>, most: usize) -> bool {
-        let mut l = self.0.lock().unwrap();
-        if l.len() >= most {
+    /// Take a place, if need be that of a stranger that has tried too long or that ranks behind this one. False: there is none.
+    /// A few places are only for those that are known.
+    fn begin(&self, n: u64, s: &Arc<TcpStream>, ip: IpAddr, trust: Trust, most: usize) -> bool {
+        let mut h = self.0.lock().unwrap();
+        let group = group(ip);
+        let rank = (trust, h.turns.get(&group).copied());
+        let strangers = h.l.iter().filter(|x| x.rank.0 != Trust::Known).count();
+        let room = match trust {
+            Trust::Known => h.l.len() < most,
+            _ => strangers < most - kept(most),
+        };
+        if !room {
+            let others = || (h.l.iter().enumerate()).filter(|(_, x)| x.rank.0 != Trust::Known);
             // the first is the oldest
-            if l[0].1.elapsed() < HS_USUAL {
+            let slow = others().find(|(_, x)| x.begun.elapsed() >= HS_USUAL);
+            let last = || others().filter(|(_, x)| x.call.is_some() && x.rank > rank);
+            let gone = slow.or_else(|| last().max_by_key(|(_, x)| x.rank));
+            let Some(i) = gone.map(|(i, _)| i) else {
                 return false;
-            }
-            let (_, _, old) = l.remove(0);
-            let _ = old.shutdown(Shutdown::Both);
+            };
+            // its thread ends when `call` is gone or the connection is
+            let _ = h.l.remove(i).s.shutdown(Shutdown::Both);
         }
-        l.push((n, Instant::now(), s.clone()));
+        h.l.push(Coming {
+            n,
+            begun: Instant::now(),
+            s: s.clone(),
+            group,
+            rank,
+            call: None,
+        });
         true
     }
-    fn end(&self, n: u64) {
-        self.0.lock().unwrap().retain(|x| x.0 != n);
+    /// Wait until it is this one's turn. False: it had to give its place to another.
+    fn turn(&self, n: u64) -> bool {
+        let (tx, rx) = channel();
+        {
+            let mut h = self.0.lock().unwrap();
+            let Some(x) = h.l.iter_mut().find(|x| x.n == n) else {
+                return false;
+            };
+            if x.rank.0 == Trust::Known {
+                return true;
+            }
+            x.call = Some(tx);
+        }
+        self.1.notify_one();
+        rx.recv().is_ok()
     }
+    /// Call the one that ranks first, when there is one.
+    fn call(&self) {
+        let none = |h: &mut Hall| h.l.iter().all(|x| x.call.is_none());
+        let mut h = self.1.wait_while(self.0.lock().unwrap(), none).unwrap();
+        let next = h.l.iter_mut().filter(|x| x.call.is_some());
+        let x = next.min_by_key(|x| x.rank).expect("one waits");
+        let (call, group) = (x.call.take(), x.group);
+        let _ = call.expect("it waits").send(());
+        let now = Instant::now();
+        h.turns.insert(group, now);
+        if h.turns.len() > 50_000 {
+            h.turns
+                .retain(|_, t| now.duration_since(*t) < Duration::from_secs(600));
+        }
+    }
+    fn end(&self, n: u64) {
+        self.0.lock().unwrap().l.retain(|x| x.n != n);
+    }
+}
+/// Of so many places for handshakes, or for connections beyond `Limits::inbound`, the ones that only the known get.
+fn kept(handshakes: usize) -> usize {
+    (handshakes / 4).max(1)
 }
 
 /// A number of places; whoever finds none waits.
@@ -223,6 +316,8 @@ pub struct Net {
     /// keys of the peers the node has, and how many connections each has just now (kept by the node loop)
     pub online: Mutex<HashMap<Address, usize>>,
     pub book: Mutex<Book>,
+    /// where active validators are or were connected from (kept by the node loop)
+    pub homes: Mutex<HashMap<Address, IpAddr>>,
     bans: Mutex<Bans>,
     pub limits: Limits,
     inbound: Mutex<HashMap<IpAddr, usize>>,
@@ -247,6 +342,7 @@ impl Net {
             ev,
             online: Mutex::default(),
             book: Mutex::new(book),
+            homes: Mutex::default(),
             bans: Mutex::default(),
             limits,
             inbound: Mutex::default(),
@@ -274,6 +370,13 @@ impl Net {
     pub fn listen(self: &Arc<Self>, l: TcpListener) {
         let net = self.clone();
         thread::spawn(move || {
+            loop {
+                net.handshakes.call();
+                thread::sleep(HS_APART);
+            }
+        });
+        let net = self.clone();
+        thread::spawn(move || {
             for s in l.incoming() {
                 let Ok(s) = s else {
                     // too many open files, mostly: it gets better when others leave, not by asking again at once
@@ -284,6 +387,16 @@ impl Net {
             }
         });
     }
+    fn trust(&self, ip: IpAddr) -> Trust {
+        if ip.is_loopback() || self.homes.lock().unwrap().values().any(|i| *i == ip) {
+            return Trust::Known;
+        }
+        match self.book.lock().unwrap().at(ip) {
+            Some(true) => Trust::Known,
+            Some(false) => Trust::Good,
+            None => Trust::Stranger,
+        }
+    }
     fn come_in(self: &Arc<Self>, s: TcpStream) {
         let Ok(from) = s.peer_addr() else { return };
         let (ip, now) = (limit_key(from.ip()), Instant::now());
@@ -291,12 +404,17 @@ impl Net {
         {
             return; // too many handshakes from this address lately
         }
+        let trust = self.trust(ip);
         {
             // reserve the place HERE, before the thread begins: counting inside the new thread let a burst
             // of connections all pass the check before any of them was counted
             let mut m = self.inbound.lock().unwrap();
             // the node loop sends one away for each that is too many (`peers::who_goes`), so there are a few more for a moment
-            if m.values().sum::<usize>() >= self.limits.inbound + self.limits.handshakes {
+            let kept = match trust {
+                Trust::Known => 0,
+                _ => kept(self.limits.handshakes),
+            };
+            if m.values().sum::<usize>() + kept >= self.limits.inbound + self.limits.handshakes {
                 return;
             }
             let n = m.entry(ip).or_insert(0);
@@ -308,7 +426,7 @@ impl Net {
         }
         let net = self.clone();
         let ran = thread::Builder::new().spawn(move || {
-            net.serve(s, from);
+            net.serve(s, from, trust);
             net.left(ip);
         });
         if ran.is_err() {
@@ -324,13 +442,22 @@ impl Net {
             }
         }
     }
-    fn serve(self: &Arc<Self>, s: TcpStream, from: SocketAddr) {
+    fn serve(self: &Arc<Self>, s: TcpStream, from: SocketAddr, trust: Trust) {
         let (s, n) = (Arc::new(s), NEXT_PID.fetch_add(1, Ordering::Relaxed));
-        if !self.handshakes.begin(n, &s, self.limits.handshakes) {
-            return; // busy: drop the connection before doing any work for it
+        let (ip, most) = (limit_key(from.ip()), self.limits.handshakes);
+        if !self.handshakes.begin(n, &s, ip, trust, most) {
+            // busy: drop the connection before doing any work for it
+            return self.hs_limiter.lock().unwrap().give_back(ip);
         }
         let id = self.id();
-        let r = p2p::accept(s, &id, self.chain_id);
+        let turn = || {
+            let yes = self.handshakes.turn(n);
+            if !yes {
+                self.hs_limiter.lock().unwrap().give_back(ip);
+            }
+            yes
+        };
+        let r = p2p::accept_when(s, &id, self.chain_id, turn);
         self.handshakes.end(n);
         match r {
             Ok((r, w, pk)) => {
@@ -504,6 +631,10 @@ mod tests {
         assert!(l.allow(b, t0), "other addresses unaffected");
         assert!(!l.allow(a, t0 + HS_REFILL / 2));
         assert!(l.allow(a, t0 + HS_REFILL * 2));
+        // two were due by then; and one that found no room does not count
+        assert!(l.allow(a, t0 + HS_REFILL * 2) && !l.allow(a, t0 + HS_REFILL * 2));
+        l.give_back(a);
+        assert!(l.allow(a, t0 + HS_REFILL * 2) && !l.allow(a, t0 + HS_REFILL * 2));
         assert!((0..100).all(|_| l.allow("127.0.0.1".parse().unwrap(), t0)));
     }
 
@@ -564,13 +695,17 @@ mod tests {
             (Arc::new(l.accept().unwrap().0), c)
         };
         let h = Handshakes::default();
-        let s: Vec<_> = (0..4).map(|_| open()).collect();
-        for (n, (s, _)) in s[..3].iter().enumerate() {
-            assert!(h.begin(n as u64, s, 3));
+        let from = |n: u8| IpAddr::from([20 + n, 0, 0, 1]);
+        let s: Vec<_> = (0..5).map(|_| open()).collect();
+        let begin = |n: usize, t| h.begin(n as u64, &s[n].0, from(n as u8), t, 4);
+        for n in 0..3 {
+            assert!(begin(n, Trust::Stranger));
         }
-        assert!(!h.begin(3, &s[3].0, 3), "they have just begun");
+        assert!(!begin(3, Trust::Stranger), "they have just begun");
+        // there is still a place for a validator, and it stays however long it takes
+        assert!(begin(4, Trust::Known) && h.turn(4));
         thread::sleep(HS_USUAL);
-        assert!(h.begin(3, &s[3].0, 3));
+        assert!(begin(3, Trust::Stranger));
         let mut b = [0];
         assert_eq!(
             std::io::Read::read(&mut &s[0].1, &mut b).unwrap(),
@@ -578,9 +713,50 @@ mod tests {
             "the first was closed"
         );
         h.end(1);
-        assert_eq!(
-            h.0.lock().unwrap().iter().map(|x| x.0).collect::<Vec<_>>(),
-            [2, 3]
-        );
+        let left: Vec<u64> = h.0.lock().unwrap().l.iter().map(|x| x.n).collect();
+        assert_eq!(left, [2, 4, 3]);
+        // the validator's is the oldest by now, and still no stranger gets its place
+        h.end(2);
+        assert!(begin(0, Trust::Stranger) && begin(1, Trust::Stranger));
+        assert!(!begin(2, Trust::Good));
+    }
+
+    /// One after the other, and whoever keeps coming back does not go before somebody new.
+    #[test]
+    fn handshakes_take_turns() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let c = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let h = Arc::new(Handshakes::default());
+        let (s, (tx, rx)) = (Arc::new(c), channel());
+        let come = |n: u64, ip: [u8; 4], t| {
+            if !h.begin(n, &s, ip.into(), t, 4) {
+                return false;
+            }
+            let (h2, tx) = (h.clone(), tx.clone());
+            thread::spawn(move || tx.send((n, h2.turn(n))).unwrap());
+            let waits = |x: &Coming| x.n == n && x.call.is_some();
+            while !h.0.lock().unwrap().l.iter().any(waits) {
+                thread::yield_now();
+            }
+            true
+        };
+        let next = || {
+            h.call();
+            let (n, yes) = rx.recv().unwrap();
+            h.end(n);
+            (n, yes)
+        };
+        assert!(come(1, [20, 1, 0, 1], Trust::Stranger));
+        assert_eq!(next(), (1, true));
+        // the same network again, then two others and a node that has answered before
+        assert!(come(2, [20, 1, 9, 9], Trust::Stranger));
+        assert!(come(3, [20, 2, 0, 1], Trust::Stranger));
+        assert!(come(4, [20, 1, 0, 1], Trust::Good));
+        // all three places are taken: the one that has just had a turn gives way to somebody new, not to one like itself
+        assert!(!come(5, [20, 1, 0, 1], Trust::Stranger));
+        assert!(come(6, [20, 3, 0, 1], Trust::Stranger));
+        assert_eq!(rx.recv().unwrap(), (2, false));
+        assert_eq!([next(), next(), next()], [(4, true), (3, true), (6, true)]);
+        assert!(!h.turn(77), "one that has no place");
     }
 }

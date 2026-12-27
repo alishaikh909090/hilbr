@@ -1,5 +1,26 @@
 # Release notes
 
+## v0.34.1 — a crowd of strangers slows the blocks down less, and a new node gets in (no rule changed)
+
+Not audited. **Nothing changes in the rules**, in the messages or on disk; it runs together with older versions.
+
+- **Thousands of addresses** (AUDIT_PREP F76, F77; `tests/many_peers.py`). Four nodes share one core, the attacker has the other. Without an attack: 0.95 blocks a second.
+
+  | Attack | v0.34.0 | v0.34.1 |
+  |---|---|---|
+  | 1,500 addresses that stay connected | 0.76 blocks a second | 0.86 |
+  | 1,500 addresses that come and go | 0.86 | 0.90 |
+  | 50,000 addresses, 2,000 calls at a time | 0.66 to 0.76 | 0.80 |
+  | a new node with one seed, during the last | in after 57 to 100 s, once not within 120 s | in all of 6 runs, after 1 to 33 s |
+
+  - Votes and proposals go to validators at once and to strangers a moment later, one after the other.
+  - The work for strangers' handshakes is done for one after the other, at most 100 a second, and a quarter of the places is kept for validators and seeds.
+  - Who has to go when a node is full no longer depends on the address: nodes that have been there long stay, among the others chance decides.
+  - A node without any connection calls its seeds twice a second.
+- **A correction.** The notes on v0.34.0 said that its blocks slowed down under such a flood because attacker and nodes shared a computer. That was not measured and was mostly wrong: it was the node's own way of telling strangers of each vote and of doing their handshakes. And the new node of that test had come from 127.0.0.1, which is never limited; now it comes from an address nobody knows.
+- Not tested: attackers on several computers, or a line filled from outside. A new node still gets in by chance, so give it several seeds.
+- **Checks:** all 81 of `tests/run-all.sh`, 21 of them on networks of protocol 5, and a network half of v0.34.0 and half of this version for ten minutes. The computer restarted during the last, fuzzing, which was then run again from its beginning. 366 unit tests, release and debug. Of 13 mistakes planted in the new code the tests found 9 at first; three more are found by tests written since, and the last changes nothing (a second wake-up for the same thread).
+
 ## v0.34.0 — strangers can no longer stop a node; swapping and collections in the wallet (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages or on disk; it runs together with older versions. If strangers can reach your node, update it: up to v0.33 one of them, without a coin, could stop it.

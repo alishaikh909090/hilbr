@@ -1,4 +1,4 @@
-# Security assumptions and known limitations (v0.34.0)
+# Security assumptions and known limitations (v0.34.1)
 
 qchain is a research prototype. It has **not** been independently audited. Nothing here is a claim of
 production readiness. This file lists what the design assumes and what is known to be missing.
@@ -130,7 +130,7 @@ Anchoring
   still be fed a long-range fork.
 
 Networking
-- Tested since v0.34 with attackers on one machine (AUDIT_PREP F64 to F75 and "Thousands of addresses"): floods, endless and slow requests, silent guests, invented nodes, a stolen address, wrong evidence from up to 18 addresses, and handshakes from up to 50,000. Blocks went on at 0.42 to 0.87 a second instead of 0.90, with about 50 MB. Not shown: how a node does when the attacker has computers of his own, and whether a newcomer from outside gets a place during such a flood. Not tested: hundreds of thousands of addresses, several machines at once, or a line filled
+- Tested since v0.34 with attackers on one machine (AUDIT_PREP F64 to F77 and "Thousands of addresses"): floods, endless and slow requests, silent guests, invented nodes, a stolen address, wrong evidence from up to 18 addresses, and handshakes from up to 50,000. Under the last, blocks went on at 0.80 to 0.90 a second instead of 0.95, with about 50 MB, a validator that restarted was taken back, and a new node got in after 1 to 33 s. Not shown: how a node does when the attacker has several computers of his own. A new node gets in by chance, so give it several seeds. Not tested: hundreds of thousands of addresses, several machines at once, or a line filled
   from outside, against which no program on the machine helps. Put a public API behind a proxy (DEPLOY.md), and do not publish the validators' addresses: let them talk through nodes that are no validators.
 - Peer discovery is gossip-based and unauthenticated; an eclipse attack (all of a node's peers attacker-controlled)
   can delay a node and feed it a stale but valid chain until it meets an honest peer. Use several seeds: they are never forgotten,

@@ -177,6 +177,14 @@ impl Book {
     pub fn is_seed(&self, a: &str) -> bool {
         self.all.get(a).is_some_and(|e| e.kind == Kind::Seed)
     }
+    /// Is a node known at this address? Some(true): one that the operator named.
+    pub fn at(&self, ip: IpAddr) -> Option<bool> {
+        let here = |k| (self.all.values()).any(|e| e.kind == k && limit_key(e.ip) == ip);
+        match here(Kind::Seed) {
+            true => Some(true),
+            false => here(Kind::Good).then_some(false),
+        }
+    }
     fn count(&self, f: impl Fn(&Entry) -> bool) -> usize {
         self.all.values().filter(|e| f(e)).count()
     }
@@ -293,12 +301,14 @@ impl Book {
             e.fails += 1;
         }
         let wait = match (e.kind, e.fails) {
-            (Kind::New, n) => 5 << (2 * n.min(3)),
-            (Kind::Seed, _) | (_, ..=10) => 2,
-            (_, ..=30) => 10,
-            _ => 60,
+            (Kind::New, n) => 5000 << (2 * n.min(3)),
+            // in a crowd at the other side's door each call is one more chance
+            (Kind::Seed, _) if alone => 500,
+            (Kind::Seed, _) | (_, ..=10) => 2000,
+            (_, ..=30) => 10_000,
+            _ => 60_000,
         };
-        e.next = now + Duration::from_secs(wait);
+        e.next = now + Duration::from_millis(wait);
         if e.kind == Kind::New && e.fails >= TRIES {
             self.all.remove(a);
         }
@@ -341,8 +351,10 @@ pub struct Guest {
 }
 
 /// Which guest has to go when there are too many: first a wallet or command that has said nothing for ten seconds, the quietest of them; else
-/// the newest of the group that has the most places. Whoever wants to keep others out needs addresses in as many networks as there are places.
-pub fn who_goes(guests: &[Guest]) -> Option<u64> {
+/// the newest of the group that has the most places. If each has a group for itself, one of the newer half, as `dice` falls: whoever comes from very many
+/// networks then changes places mostly with himself, does not get those of nodes that have been here long, and cannot know how to stay.
+/// Up to v0.34.1 it was the one with the highest address, whoever that was (AUDIT_PREP F77).
+pub fn who_goes(guests: &[Guest], dice: u64) -> Option<u64> {
     let may = || guests.iter().filter(|g| !g.stays);
     let idle = may().filter(|g| !g.node && g.quiet > Duration::from_secs(10));
     if let Some(g) = idle.max_by_key(|g| g.quiet) {
@@ -352,7 +364,13 @@ pub fn who_goes(guests: &[Guest]) -> Option<u64> {
     for g in may() {
         *places.entry(group(limit_key(g.ip))).or_default() += 1;
     }
-    let most = places.into_iter().max_by_key(|(g, n)| (*n, *g))?.0;
+    let (most, n) = places.into_iter().max_by_key(|(g, n)| (*n, *g))?;
+    if n == 1 {
+        let mut l: Vec<&Guest> = may().collect();
+        l.sort_by_key(|g| (g.since, g.pid));
+        let newer = &l[l.len() / 2..];
+        return Some(newer[(dice % newer.len() as u64) as usize].pid);
+    }
     let l = may().filter(|g| group(limit_key(g.ip)) == most);
     l.max_by_key(|g| (g.since, g.pid)).map(|g| g.pid)
 }
@@ -538,6 +556,16 @@ mod tests {
         b.myself("7.7.7.7:1");
         assert_eq!(b.len(), 0);
         assert!(!b.learn("7.7.7.7:1", ip("8.8.8.8"), 0, t));
+        // without any connection the operator's own addresses are called twice a second, else every two seconds
+        let half = Duration::from_millis(500);
+        let mut c = Book::new(&["6.6.6.6:1".to_string()], None, "", t);
+        for (alone, wait) in [(true, half), (false, s(2))] {
+            assert_eq!(c.due(t + s(9), |_| false, dice()).len(), 1);
+            c.failed("6.6.6.6:1", alone, t);
+            assert!(c.due(t + wait - half / 2, |_| false, dice()).is_empty());
+            assert_eq!(c.due(t + wait, |_| false, dice()).len(), 1);
+            c.failed("6.6.6.6:1", alone, t);
+        }
         // few in one network
         for i in 0..40 {
             assert!(b.learn(&format!("66.1.0.{}:1", i + 1), ip("8.8.8.8"), 0, t));
@@ -604,7 +632,7 @@ mod tests {
             quiet: s(quiet),
             since: t + s(since),
         };
-        assert_eq!(who_goes(&[]), None);
+        assert_eq!(who_goes(&[], 0), None);
         // silent ones that are no nodes, the quietest first
         let l = [
             g(1, "1.1.1.1", true, 90, 0),
@@ -612,7 +640,7 @@ mod tests {
             g(3, "3.3.3.3", false, 50, 2),
             g(4, "4.4.4.4", false, 1, 3),
         ];
-        assert_eq!(who_goes(&l), Some(3));
+        assert_eq!(who_goes(&l, 0), Some(3));
         // else the newest of the largest group, though it says it is a node and is busy
         let l = [
             g(1, "1.1.1.1", true, 0, 0),
@@ -620,7 +648,7 @@ mod tests {
             g(3, "2.2.9.9", true, 0, 5),
             g(4, "4.4.4.4", false, 1, 9),
         ];
-        assert_eq!(who_goes(&l), Some(3));
+        assert_eq!(who_goes(&l, 0), Some(3));
         // validators never
         let mut l = [
             g(1, "1.1.1.1", true, 0, 0),
@@ -629,19 +657,16 @@ mod tests {
         ];
         l[0].stays = true;
         l[1].stays = true;
-        assert_eq!(who_goes(&l), Some(3));
+        assert_eq!(who_goes(&l, 0), Some(3));
         l[2].stays = true;
-        assert_eq!(who_goes(&l), None);
+        assert_eq!(who_goes(&l, 0), None);
     }
 
-    /// Thousands of addresses, each in its own group (tests/many_peers.py L1): whoever concentrates in a group is sent away first, and a
-    /// lone honest newcomer that happens to share no group with anyone is safe as long as any group has more than one. Among groups that are
-    /// all singletons the node cannot tell honest from sybil by address, so it picks one deterministically; the newcomer is then one of
-    /// thousands and almost never the one chosen.
+    /// Many strangers, each in its own group (tests/many_peers.py): two in one group go first; else the nodes that were here before the crowd stay,
+    /// and somebody new is as likely to stay as each of the crowd, wherever its address is.
     #[test]
-    fn a_lone_newcomer_survives_a_crowd() {
+    fn a_crowd_changes_places_with_itself() {
         let t = Instant::now();
-        // a Hello-sending stranger in its own /16 group; `since` grows so the newest is last
         let g = |pid: u64| Guest {
             pid,
             ip: ip(&format!("{}.{}.0.1", 11 + pid / 250, pid % 250)),
@@ -650,26 +675,18 @@ mod tests {
             quiet: s(0),
             since: t + Duration::from_millis(pid),
         };
-        let mut l: Vec<Guest> = (0..1500).map(g).collect();
-        // two of them share one group: that group is the crowd
-        l[600].ip = l[42].ip;
-        // the honest newcomer: its own group (smaller than every attacker's), and the newest of all
+        let mut l: Vec<Guest> = (0..128).map(g).collect();
         let mut me = g(9999);
-        me.ip = ip("9.0.0.1");
+        me.ip = ip("223.255.0.1"); // the highest address there is
         l.push(me);
-        let gone = who_goes(&l).unwrap();
-        assert!(
-            gone == 42 || gone == 600,
-            "the crowded group goes first, not {gone}"
-        );
-        assert_ne!(gone, 9999);
-        // with every group a singleton the node cannot tell honest from sybil by address, so it picks the group that is largest by bytes,
-        // not the newest arrival: the newcomer in a small group is not evicted for having just arrived
-        l.retain(|x| x.pid != 600);
-        let gone = who_goes(&l).unwrap();
-        assert_ne!(
-            gone, 9999,
-            "the newest arrival is not evicted just for being newest"
-        );
+        l[60].ip = l[42].ip;
+        assert_eq!(who_goes(&l, 5), Some(60));
+        l[60].ip = g(60).ip;
+        let mut gone = HashMap::new();
+        for d in 0..6500 {
+            *gone.entry(who_goes(&l, d).unwrap()).or_insert(0) += 1;
+        }
+        assert_eq!(gone.len(), 65);
+        assert!(gone.iter().all(|(pid, n)| *pid >= 64 && *n == 100));
     }
 }

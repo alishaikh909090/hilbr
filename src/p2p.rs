@@ -411,6 +411,15 @@ pub fn accept(
     me: &Keypair,
     chain_id: u32,
 ) -> io::Result<(Reader, Writer, Vec<u8>)> {
+    accept_when(s, me, chain_id, || true)
+}
+/// `turn` is asked before the work that costs something, after the other side has sent its first message. False: it is not to be.
+pub fn accept_when(
+    s: impl Into<Arc<TcpStream>>,
+    me: &Keypair,
+    chain_id: u32,
+    turn: impl FnOnce() -> bool,
+) -> io::Result<(Reader, Writer, Vec<u8>)> {
     let s: Arc<TcpStream> = s.into();
     let mut from = Until(&s, Instant::now() + HANDSHAKE, HANDSHAKE);
     s.set_write_timeout(Some(HANDSHAKE))?;
@@ -418,6 +427,9 @@ pub fn accept(
     let hs1: Hs1 = de(&hs1_raw).ok_or_else(|| err("bad hs1"))?;
     if hs1.chain_id != chain_id {
         return Err(err("wrong chain id"));
+    }
+    if !turn() {
+        return Err(io::ErrorKind::UnexpectedEof.into());
     }
     let ek =
         <[u8; ml_kem_768::EK_LEN]>::try_from(hs1.kem_ek.as_slice()).map_err(|_| err("ek len"))?;
@@ -518,6 +530,25 @@ mod tests {
         assert!(accept(s, &Keypair::generate(), 7).is_err());
         let took = begin.elapsed();
         assert!((9..13).contains(&took.as_secs()), "{took:?}");
+    }
+
+    /// Whoever has no turn gets no answer, so nothing is computed for him.
+    #[test]
+    fn no_work_without_a_turn() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        let t = std::thread::spawn(move || {
+            connect(TcpStream::connect(at).unwrap(), &Keypair::generate(), 7).is_err()
+        });
+        let s = Arc::new(l.accept().unwrap().0);
+        let mut asked = 0;
+        let r = accept_when(s.clone(), &Keypair::generate(), 7, || {
+            asked += 1;
+            false
+        });
+        assert!(r.is_err() && asked == 1);
+        drop((r, s));
+        assert!(t.join().unwrap());
     }
 
     /// The dialing side can stop once it knows whom it has reached; a message from somebody unknown has a limit.

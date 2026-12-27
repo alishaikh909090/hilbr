@@ -26,7 +26,7 @@ use crate::crypto::*;
 use crate::here::{Here, Item, Told, VoteId};
 use crate::inbox::{Flow, Nothing, inbox};
 use crate::net::{self, Net};
-use crate::outbox::Outbox;
+use crate::outbox::{Later, Outbox};
 use crate::p2p::Msg;
 use crate::peers::{Book, Guest, valid, who_goes};
 use crate::pool::Pool;
@@ -489,6 +489,7 @@ struct Node {
     idle_block: Duration,
     peers: HashMap<u64, Peer>,
     kick: RefCell<Vec<u64>>,
+    later: Later,
     /// when a peer was last asked for other nodes, and how often
     asked_for_peers: (Instant, u32),
     /// pending transactions
@@ -720,6 +721,14 @@ impl Node {
             self.kick.borrow_mut().push(pid); // peer can't keep up: drop it
         }
     }
+    /// What all nodes are told: validators at once, strangers a little later.
+    fn tell(&self, pid: u64, p: &Peer, m: Msg) {
+        if p.flow.is_first() {
+            self.push(pid, p, m);
+        } else if p.tx.send_later(m, &self.later).is_err() {
+            self.kick.borrow_mut().push(pid);
+        }
+    }
     fn send(&self, pid: u64, m: Msg) {
         if let Some(p) = self.peers.get(&pid) {
             self.push(pid, p, m);
@@ -755,7 +764,7 @@ impl Node {
                     sig: sig.clone(),
                 }
             };
-            self.push(*pid, p, m);
+            self.tell(*pid, p, m);
         }
         let i = Item::Proposal(round);
         self.heard.entry(i).or_insert_with(Instant::now);
@@ -794,7 +803,7 @@ impl Node {
         }
         self.mark_sent(i, &to);
         for pid in to {
-            self.send(pid, Msg::Vote(sv.clone()));
+            self.tell(pid, &self.peers[&pid], Msg::Vote(sv.clone()));
         }
     }
     /// Somebody signed for another block than the one this node knows of this round: either the round has two, or that validator tells others
@@ -854,7 +863,7 @@ impl Node {
                     true => Msg::CompactCommit(c.get_or_insert_with(|| Compact::of(&b)).clone()),
                     false => Msg::Commit(b.clone()),
                 };
-                self.push(*pid, p, m);
+                self.tell(*pid, p, m);
             }
         }
         self.mark_sent(Item::Final(b.header.height), &to);
@@ -888,8 +897,13 @@ impl Node {
     /// Active validators come first, and those the operator named.
     fn put_in_order(&self) {
         let active: HashSet<Address> = self.active_order().into_iter().collect();
+        let mut homes = self.net.homes.lock().unwrap();
+        homes.retain(|a, _| active.contains(a));
         for p in self.peers.values() {
             p.flow.set_first(p.seed || active.contains(&p.addr));
+            if active.contains(&p.addr) {
+                homes.insert(p.addr, crate::api::limit_key(p.ip));
+            }
         }
     }
     /// More came in than there is room for: some have to go.
@@ -910,7 +924,9 @@ impl Node {
             if guests.len() <= self.net.limits.inbound {
                 return;
             }
-            let Some(pid) = who_goes(&guests) else { return };
+            let Some(pid) = who_goes(&guests, OsRng.next_u64()) else {
+                return;
+            };
             let who = short(&self.peers[&pid].addr);
             self.log_some("peers sent away", format!("no room: peer {who} has to go"));
             self.drop_peer(pid);
@@ -956,7 +972,7 @@ impl Node {
         self.holders.insert(id, (Instant::now(), has.to_vec()));
         for (pid, p) in &self.peers {
             if p.node && !p.compact && !has.contains(pid) {
-                self.push(*pid, p, Msg::Tx(tx.clone()));
+                self.tell(*pid, p, Msg::Tx(tx.clone()));
             }
         }
     }
@@ -975,7 +991,7 @@ impl Node {
                 self.announced = now;
             }
             for (pid, ids) in out {
-                self.send(pid, Msg::HaveTxs(ids));
+                self.tell(pid, &self.peers[&pid], Msg::HaveTxs(ids));
             }
         }
         if now - self.gave_up > Duration::from_secs(1) {
@@ -2127,7 +2143,7 @@ impl Node {
         let m = Msg::Here(self.here());
         for (pid, p) in &self.peers {
             if p.node && p.compact && p.tx.waiting() == 0 {
-                self.push(*pid, p, m.clone());
+                self.tell(*pid, p, m.clone());
             }
         }
         let old = |p: &Peer| p.node && !p.compact && p.tx.waiting() == 0;
@@ -2141,7 +2157,7 @@ impl Node {
         for v in self.to_repeat(self.eng.round()) {
             if let Some(sv) = self.stored_vote(&v) {
                 for pid in &old {
-                    self.send(*pid, Msg::Vote(sv.clone()));
+                    self.tell(*pid, &self.peers[pid], Msg::Vote(sv.clone()));
                 }
             }
         }
@@ -2156,7 +2172,7 @@ impl Node {
                         pol_round: *pol_round,
                         sig: sig.clone(),
                     };
-                    self.send(*pid, m);
+                    self.tell(*pid, &self.peers[pid], m);
                 }
             }
         }
@@ -2171,7 +2187,7 @@ impl Node {
         if self.peers.iter().any(|x| to(&x)) {
             let m = Msg::Here(self.here());
             for (pid, p) in self.peers.iter().filter(to) {
-                self.push(*pid, p, m.clone());
+                self.tell(*pid, p, m.clone());
             }
         }
     }
@@ -2471,7 +2487,7 @@ impl Node {
             }
         }
         for pid in ping {
-            self.send(pid, Msg::GetStatus);
+            self.tell(pid, &self.peers[&pid], Msg::GetStatus);
         }
         // a peer names only nodes that have answered it, so one that had just started when it was asked knew nobody yet
         let nodes: Vec<u64> = (self.peers.iter())
@@ -2720,7 +2736,6 @@ impl Node {
                     height: self.chain.height(),
                     listen: self.advertise.clone(),
                 });
-                flow.set_first(seed || self.chain.state.is_active(&addr));
                 *(self.net.online.lock().unwrap().entry(addr)).or_default() += 1;
                 let (_, burst) = RATE_CLIENT;
                 let now = Instant::now();
@@ -2747,6 +2762,7 @@ impl Node {
                         last_ping: now,
                     },
                 );
+                self.put_in_order();
                 self.make_room();
             }
             Ev::Down { pid } => {
@@ -4431,6 +4447,7 @@ pub fn run(dir: &Path, mut o: NodeOpts) {
         idle_block: Duration::from_millis(o.idle_block_ms.max(o.block_time_ms)),
         peers: HashMap::new(),
         kick: RefCell::new(vec![]),
+        later: Later::begin(),
         asked_for_peers: (Instant::now(), 0),
         mempool: Pool::new(o.mempool),
         passed: HashSet::new(),
