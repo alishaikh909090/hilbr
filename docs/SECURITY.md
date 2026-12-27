@@ -96,7 +96,10 @@ Cryptography
   and in Chrome pages opened from the disk share one storage, so another file opened there can read the locked key and try passwords on it (PBKDF2-SHA256 and AES-256-GCM): take a long one.
 
 Economics
-- Rewards are a flat 1,000 per block to the proposer's pool; no inflation schedule, no fee burning design,
+- **Protocols 1 to 3: any stake makes an entry in the list of validators**, however small, and it stays there (AUDIT_PREP F79). Whoever pays a fee for each can make every block slower for all.
+  The draft of protocol 6 asks for 5,000 coins of one's own.
+- Protocol 6: new coins gather in a pot, and a block pays a thousandth of it, so a leader whose clock is 15 s ahead changes a reward by 1.5% at most (F78). The rate, 30 coins a second, is a guess.
+- Protocols 1 to 3: rewards are a flat 1,000 per block to the proposer's pool; no inflation schedule, no fee burning design,
   no minimum unbonding period tuned to a real attack cost (20 blocks is a testnet value; the draft of protocol 6 has 7 days, a guess, too).
 - Protocol 6: whoever calls a contract leaves a deposit for what it stores, up to ten times the fee. A contract that never removes anything keeps it for ever; the wallet's trial shows the deposit before the call, but the call
   can take another amount later, within that limit.

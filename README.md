@@ -18,9 +18,9 @@ Docs: [`docs/WHITEPAPER.md`](docs/WHITEPAPER.md) (design) · [`docs/ARCHITECTURE
 | Sybil resistance | Proof-of-stake, stake-weighted voting and leader choice | attacking costs real coins |
 
 ## Protocol 6 (a draft)
-The rules planned for the public testnet run on chains made with `qchain init --protocol 6`: six decimals, a lowest fee, a reward that counts time instead of blocks, leaders in a fixed order by stake, the time for contracts, dearer reads, a deposit for what contracts store, and seven days until coins come back from staking. They can still change, and such a chain may then stop working; new chains are protocol 3 unless asked otherwise. Rules: `docs/PROTOCOL_SPEC.md` §17. Why: `docs/PROPOSAL_PROTOCOL6.md`.
+The rules planned for the public testnet run on chains made with `qchain init --protocol 6`: six decimals, a lowest fee, a reward that counts time instead of blocks and is paid out of a pot, leaders in a fixed order by stake, the time for contracts, dearer reads, a deposit for what contracts store, seven days until coins come back from staking, and at least 5,000 coins of one's own to become a validator. They can still change, and such a chain may then stop working; new chains are protocol 3 unless asked otherwise. Rules: `docs/PROTOCOL_SPEC.md` §17. Why: `docs/PROPOSAL_PROTOCOL6.md`.
 
-**Known weakness of protocols 1 to 3:** a validator can make itself the next leader again and again, whatever its stake (`docs/AUDIT_PREP.md` F62). It cannot make a wrong block or take coins. Fixed only in the draft.
+**Known weakness of protocols 1 to 3:** a validator can make itself the next leader again and again, whatever its stake (`docs/AUDIT_PREP.md` F62). It cannot make a wrong block or take coins. And any stake, however small, adds an entry to the list of validators that every block goes through (F79). Both are fixed only in the draft.
 
 ## Smart contracts (protocol 3, the rules of every new chain)
 Programs that live on the chain, written in Rust and compiled to WebAssembly. Every validator runs them
@@ -82,7 +82,7 @@ Closes the long-range attack: old validators who unstaked could secretly sign a 
     ./testnet.sh                      # a full live scenario on localhost
 
 ### All tests
-`bash tests/run-all.sh` runs the checks of a release one after the other (about three hours; its first lines say what it needs) and stops if a test
+`bash tests/run-all.sh` runs the checks of a release one after the other (about four hours on two cores; its first lines say what it needs) and stops if a test
 script is missing from it. One at a time, after `cargo build --release`:
 
 Consensus and network
@@ -194,10 +194,10 @@ block full of storage reads can take it seconds (AUDIT_PREP O26). It stays off b
 
 ## Fuzzing
 
-Nine libFuzzer targets in `fuzz/` attack what the node reads from outside: block/transaction/message
+Ten libFuzzer targets in `fuzz/` attack what the node reads from outside: block/transaction/message
 decoding, Bitcoin SPV proofs, anchor parsing, the state machine (supply and staking invariants), the
-encrypted P2P handshake, stored block records, the state on disk, backup files, and smart contracts (arbitrary WebAssembly and call sequences).
-The longest run was about 187 million executions of the first five without a crash (v0.17); short runs of all nine precede each release. Two targets
+encrypted P2P handshake, web requests, stored block records, the state on disk, backup files, and smart contracts (arbitrary WebAssembly and call sequences).
+The longest run was about 187 million executions of the first five without a crash (v0.17); short runs of all ten precede each release. Two targets
 found a bug on their first run, both fixed before release. Hours, not the days an auditor would run: details and limits in docs/AUDIT_PREP.md. Run them with `fuzz/run-all.sh` (needs `cargo install cargo-fuzz`; on stable Rust the
 script sets `RUSTC_BOOTSTRAP=1`).
 
@@ -209,7 +209,8 @@ script sets `RUSTC_BOOTSTRAP=1`).
 - consensus.rs: pure Tendermint-style state machine (rules, locking, rounds); consensus/tests.rs: adversarial simulation
 - anchor.rs: Bitcoin checkpoint payload, tx parser, checkpoint file loader
 - spv.rs: Bitcoin confirmation proofs (txid, BIP37 merkle proof, header chain, proof-of-work)
-- node.rs: validator adapter (signing, persistence before voting, timers, gossip), mempool, sync, disk storage
+- node.rs: validator adapter (signing, persistence before voting, timers, gossip), sync, disk storage
+- pool.rs: which transactions wait and which come next; net.rs, peers.rs, inbox.rs: connections, addresses, and whose messages are read first
 - client.rs: wallet/ops CLI + hostile-client attack suite
 - compact.rs, relay.rs, outbox.rs, here.rs, routes.rs: what nodes send each other, and how little of it twice
 - tokens.rs: what the API says about tokens
@@ -217,7 +218,7 @@ script sets `RUSTC_BOOTSTRAP=1`).
 - store.rs, blocklog.rs, dbtool.rs: blocks on disk, the database of positions and indexes, `qchain db ...`
 - backup.rs, scrub.rs: backup and restore, and the check of old blocks
 - statedb.rs and others: the state on disk (`--state-db`, `--low-memory`, experimental)
-- api.rs, explorer.html, wallet.html, web/: HTTP API and the two pages
+- http.rs, reads.rs, api.rs, explorer.html, wallet.html, web/: HTTP API and the two pages
 - every file, with what it is for: docs/ARCHITECTURE.md
 - windows/: scripts for running a node and testnet on Windows (setup, update, persistent testnet, backup, demo contracts, tests, Cloudflare link); see windows/README.txt
 
@@ -227,7 +228,7 @@ Full internal pre-audit review, fixed and open findings: docs/AUDIT_PREP.md
 - `init --validators N` generates every genesis key on one machine (testnet only); use `init --pubkeys` so each operator keeps their own key
 - Validator set capped at 100; protocol-1 chains still pay delegators one by one each block (protocol 2 and later use a reward index)
 - Anchors are published manually; one is on Bitcoin testnet4, none on mainnet. Confirmation is checked by SPV proof (see above), not by a full Bitcoin node
-- Contracts (protocol 3): gas table benchmarked on two machines only, a cloud machine and a laptop; calls are about 2x too cheap on the laptop, and reads of a large state on disk far too cheap (AUDIT_PREP O11, O26)
+- Contracts (protocol 3): gas table benchmarked on two machines only, a cloud machine and a laptop; calls are about 2x too cheap on the laptop, and reads of a large state on disk far too cheap (AUDIT_PREP O11, O26); both have other prices in the draft of protocol 6
 - Consensus: lock violations (amnesia) are not slashable; large validator sets need vote aggregation (full list in docs/SECURITY.md)
 - Blocks are capped at 1,000 txs by consensus (honest leaders propose at most 300). Most load and fault tests ran all validators on one 2-core machine; two ran between two laptops in two homes, 16 and 18 minutes long (docs/BENCHMARKS.md)
 - By default the state is in memory and grows with accounts and contracts (`--low-memory` is experimental; docs/STORAGE.md); vote bandwidth grows with validators² (AUDIT_PREP.md O16, O17)

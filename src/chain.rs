@@ -881,7 +881,7 @@ pub(crate) fn root_v3(trees: &[Hash; 9], rest: &[u8]) -> Hash {
     sha3(&m)
 }
 
-/// The part of a protocol 3 or 4 state that is not in its trees, encoded as the state root hashes it.
+/// The part of a protocol 3 or 6 state that is not in its trees, encoded as the state root hashes it.
 pub(crate) fn rest_v3(s: &State) -> Vec<u8> {
     let mut b = crate::codec::to_vec(&(
         &s.unbonding,

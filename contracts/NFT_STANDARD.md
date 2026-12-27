@@ -65,7 +65,7 @@ collection, `burn` for who has the item. `owner`, `set_owner` as in QTS-1; `most
 
 ## What it costs
 
-Measured with `collection` (11 KB): `mint` 379,000 gas, `transfer` 364,000, deploy 1.3 million.
+Measured with `collection` (11 KB): `mint` 379,000 gas, `transfer` 364,000, deploy 1.3 million. Under the draft of protocol 6: `mint` 624,000, `transfer` 579,000.
 
 ## What the pages show
 

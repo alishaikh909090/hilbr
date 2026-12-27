@@ -91,8 +91,9 @@ each transaction's receipt (success, gas used, return value, events, error) is p
 A failing call keeps its fee and undoes everything else. Contract addresses are
 `SHA3("qchain/contract/v1" ‖ deployer ‖ nonce)`, so no key controls one. Full rules: PROTOCOL_SPEC §16.
 
-Example contracts: a counter and an upgrade of it, a fixed-supply token, a piggy bank that holds real coins, and a token faucet that calls the token. On a local
-4-validator network a token transfer used 158,618 gas and finalized in about one second; a call that
+Example contracts: a counter and an upgrade of it, a small token and one after the token standard, a piggy bank that holds real coins, a token faucet, a shared wallet
+(multisig), a time lock, an escrow, an exchange and a collection of single items. On a local
+4-validator network a transfer of the small token used 158,618 gas and finalized in about one second; a call that
 overspent its tokens was refused by the contract and cost the sender only the 2-coin fee
 (`testnet-contracts.sh`).
 
@@ -182,7 +183,7 @@ Constants are in `src/chain.rs`.
 | `MIN_SELF_STAKE` | 5,000 |
 | `MAX_ACTIVE_VALIDATORS` | 100 |
 | `MIN_DELEGATION` | 1,000 (new delegations) |
-| `MIN_RELAY_FEE` (node.rs, mempool policy) | 1 (evidence, unjail exempt) |
+| `relay_fee` (rules.rs, what nodes ask for; no rule) | 1 (evidence, unjail exempt) |
 | `BLOCK_REWARD` | **1,000** per block, minted, paid to the block's proposer's pool (see below) |
 | `UNBOND_BLOCKS` | 20 |
 | `DOWNTIME_MAX_MISSED` of `DOWNTIME_WINDOW` / `JAIL_BLOCKS` | jailed after more than 50 missed of the last 100 blocks / for 15 (protocol 1: `JAIL_AFTER_MISSED` = 10 in a row) |
@@ -204,7 +205,8 @@ reward pool that is part of the supply. A delegation records the index when it l
 `ClaimRewards`. Block cost no longer grows with the number of delegators.
 
 In the draft of protocol 6 the reward counts time (30 coins a second) and not blocks, so that a busy chain does not make more
-coins than a quiet one (PROTOCOL_SPEC §17.4). Waiting times there are times, too: seven days until coins taken out of stake come back, and as long evidence is accepted (§17.10).
+coins than a quiet one (PROTOCOL_SPEC §17.4). The new coins gather in a pot; each block pays a thousandth of it, and only if the validator whose turn it was made the block, so that
+neither a wrong clock nor keeping others from their turn earns anything worth having. A validator needs 5,000 coins of its own from its first stake on (§17.11). Waiting times there are times, too: seven days until coins taken out of stake come back, and as long evidence is accepted (§17.10).
 
 The reward is a placeholder
 for a testnet; there is no inflation schedule or fee market design.

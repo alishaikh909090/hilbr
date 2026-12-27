@@ -45,8 +45,8 @@ at most 20,000,000 gas and a block may hold contract transactions worth 100,000,
 Roughly: one WebAssembly instruction is one unit of gas (calls 3, indirect calls 6); a call costs
 20,000 plus 16 per byte of the contract's code before any code runs (that pays for compiling it); a
 deploy costs 100,000 plus 100 per byte of code; a storage write costs 20,000 plus 100 per byte of key
-and value. All costs are in `src/vm.rs`. The example counter's `increment` uses about 65,000 gas, a token
-transfer about 160,000. Small contracts are cheaper to call.
+and value. All costs are in `src/vm.rs`. The example counter's `increment` uses about 65,000 gas, a transfer
+of the small example `token` about 160,000, of `standard_token` 237,000. Small contracts are cheaper to call.
 
 **What a call would cost** can be asked for free: `POST /api/try` with `{"contract", "method", "input": "<hex>", "caller", "amount"}` runs the call on a copy of the state and answers whether it
 works, why not, and how much gas it used. Nothing is kept, and it promises nothing about later. The wallet does it before every call.
@@ -65,7 +65,7 @@ files. What is different for a contract:
 | Storing | paid once | paid once, and a deposit: a coin for 1,000 bytes of key, value and 64 more for each entry. It is taken from whoever signed the transaction, and goes back to them when the entry is removed or gets another size, whoever does that. A contract sees none of it |
 | Calling a contract | 16 for each byte of its code | 32 |
 | `call` / `call_indirect` inside a contract | 3 / 6 | 6 / 12 |
-| A token transfer | about 200,000 gas for 1 coin | about 410,000 gas; the wallet pays about 0.5 coins, since parts of a million cost parts of a coin |
+| A transfer of `standard_token` | 237,000 gas for 1 coin | 409,000 gas; the wallet pays about 0.5 coins, since parts of a million cost parts of a coin |
 
 `qchain::local::Local::with_protocol(6)` is the same for tests without a network; `wait(seconds)` lets time go by.
 
@@ -149,7 +149,7 @@ receiver, three block heights and whether the lock can be cancelled:
 - From `start` to `end` it grows evenly, but nothing can be taken before `cliff`. All three the same: everything at that block.
 - A cancellable lock (last value 1): who made it can take back what has not grown yet; what has grown stays for the receiver.
 - `lock` shows one, `locks_of` the ids of an address (address, number of the first one).
-- **Heights are not dates.** A contract cannot ask for the time yet (docs/ROADMAP.md, part B). A quiet chain makes a block every 30 s and a busy one every second,
+- **Heights are not dates.** Under protocol 3 a contract cannot ask for the time; under the draft of protocol 6 it can (`time()`), but this example counts blocks on both. A quiet chain makes a block every 30 s and a busy one every second,
   so 100,000 blocks are something between one day and five weeks. Do not use it for a promise with a date.
 - **Never send coins to it with an ordinary payment:** nobody could take them out again.
 

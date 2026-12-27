@@ -332,7 +332,7 @@ Genesis { chain_id: u32, validators: Vec<(public key, stake: u64)>, alloc: Vec<(
 `genesis.bin`:
 - **Protocol 1**: `encode(Genesis)` (the format of every version up to v0.16).
 - **Protocol 2 and 3**: `encode((chain_id, validators, alloc, protocol: u32))` with `protocol` = 2 or 3.
-  `qchain init` makes protocol-3 networks; `--protocol 1|2` makes the older ones, `--protocol 6` the draft of §17 (the same encoding with 4).
+  `qchain init` makes protocol-3 networks; `--protocol 1|2` makes the older ones, `--protocol 6` the draft of §17 (the same encoding with 6).
 
 A reader first tries the protocol-2 form, then the protocol-1 form; strict decoding makes the two
 unambiguous. Unknown protocol numbers are rejected. The protocol is fixed for the life of the chain and
@@ -762,7 +762,7 @@ proposer priority. Each validator leads as often as its share of the power says,
 - When a contract transaction has succeeded, every entry it wrote or removed is compared with what it was before the transaction: the old entry's deposit goes back to the old payer, and the new entry's is taken from the new one. It does not
   matter who removes an entry. These amounts and the payments of contracts are added up for each address and applied together; if the sender then has less than nothing, the transaction fails like any other, with the error
   `the sender has too few coins for the storage deposit`: fee paid, everything else undone. While contracts run, deposits are not visible to them.
-- `v6.deposits` is the sum over all entries. **Supply** (§5) includes it.
+- `v6.deposits` is the sum over all entries. **Supply** (§4) includes it.
 
 Writing an entry costs at least `20,000 + 100 · (key + value)` gas, and a unit buys one gas. So the deposits a transaction takes are never more than ten times its fee, which its sender signs. Contract code has no deposit: it cannot be removed, and its price is paid once.
 

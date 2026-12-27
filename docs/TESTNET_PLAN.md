@@ -36,9 +36,11 @@ software safe for value, and coins on it have none.
 | 8 | Reading contract storage is priced for memory, not disk: with the state on disk a hostile block can take seconds (O26) | In the draft of protocol 6 |
 | 9 | A validator that lost its disk had no safe way back | **Fixed in v0.24.0** (`qchain db backup`, `restore`) |
 | 10 | Slow home lines stopped the chain; clocks a few seconds apart cost every third block | **Fixed in v0.23.0** and v0.24.1 (F58); the second not yet tried between two homes |
-| 11 | One stranger without a coin could stop validators, fill their memory or cut a new node off (F64 to F75) | **Fixed in v0.34.0**, tested with attackers from up to 18 addresses (`tests/abuse.py`), and since v0.34.1 with handshakes from up to 50,000 (`tests/many_peers.py`), all on one machine |
+| 11 | One stranger without a coin could stop validators, fill their memory or cut a new node off (F64 to F77) | **Fixed in v0.34.0**, tested with attackers from up to 18 addresses (`tests/abuse.py`), and since v0.34.1 with handshakes from up to 50,000 (`tests/many_peers.py`), all on one machine |
+| 12 | A leader could choose the next leader, itself included, whatever its stake (F62) | In the draft of protocol 6 |
+| 13 | Any stake, however small, added an entry to the list of validators that every block goes through (F79) | In the draft of protocol 6 |
 
-Items 5 and 8 must be done before the public chain's genesis: they change the rules, so they must be in the chain's protocol from block 0.
+Items 5, 8, 12 and 13 must be done before the public chain's genesis: they change the rules, so they must be in the chain's protocol from block 0. The draft has all four; still open is a longer run of it on several machines, and then the decision that its rules are fixed.
 
 ## Topology
 

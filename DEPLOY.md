@@ -1,6 +1,6 @@
 # Running a public Hilbr testnet
 
-You need: 1-3 small Linux VPS (1 vCPU / 1 GB is plenty, about $5/month each), a domain is optional.
+You need: 1-3 small Linux VPS (1 vCPU / 1 GB is enough to try it out, about $5/month each; for a validator of a public network 2 vCPU / 2 GB, docs/TESTNET_PLAN.md), a domain is optional.
 
 ## 1. Founder: first seed server (also faucet + explorer)
 
@@ -108,7 +108,7 @@ Your node finds the rest of the network from the seed by itself.
   Without the passphrase the key is lost: write it down offline.
 - Back up `keys/<name>.seed` (offline, encrypted). Do not back up/restore `consensus.bin` independently of the key.
 - **Versions:** nodes from v0.19.2 on run in one network if the chain's protocol is one they know (`/api/status` shows it), so upgrade one node at a time.
-  v0.23.0 or newer on every node is much better on home lines, v0.24.1 where clocks differ by seconds, and v0.34.1 where strangers can reach the node: before, one of them could stop it (AUDIT_PREP F64 to F75). Read the release notes before each upgrade.
+  v0.23.0 or newer on every node is much better on home lines, v0.24.1 where clocks differ by seconds, and v0.34.1 where strangers can reach the node: before, one of them could stop it (AUDIT_PREP F64 to F77). Read the release notes before each upgrade.
 - Check health with `qchain status`; with >1/3 of stake offline the chain halts by design and resumes when the
   validators return.
 

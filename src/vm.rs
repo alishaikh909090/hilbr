@@ -1,4 +1,4 @@
-//! Protocols 3 and 5: smart contracts. The numbers here are those of protocol 3; where protocol 6 has others they are in `rules`.
+//! Protocols 3 and 6: smart contracts. The numbers here are those of protocol 3; where protocol 6 has others they are in `rules`.
 //!
 //! A contract is a WebAssembly module run by the wasmi interpreter. Everything that decides the
 //! outcome of a contract transaction is a consensus rule, so:

@@ -746,7 +746,7 @@ machine. Synthetic accounts, uniformly random. The node does not use this code y
 
 ## The draft of protocol 5 (v0.29.0)
 
-Cloud workspace, 2 cores, unless it says otherwise.
+Cloud workspace, 2 cores, unless it says otherwise. Protocol 5 was the draft before protocol 6 (PROTOCOL_SPEC §17); prices of gas are the same in both.
 
 **A block with nothing but reads of storage**, 100 M gas, state on disk as with `--low-memory`, file in the page cache (`full_block_of_reads`). Each reads as many random entries as its gas buys and asks to see one byte of each:
 
