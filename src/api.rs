@@ -8,6 +8,11 @@
 //!   GET  /api/block/<height>  one block with its transactions
 //!   GET  /api/validators      validator set, stake, jail/slash status, unbonding
 //!   GET  /api/account/<hex>   balance, nonce, stake
+//!   GET  /api/pending?limit=N  transactions that wait for a block, the newest first
+//!   GET  /api/transactions?kind=&before=&limit=                      the chain's transactions in pages, newest first
+//!   GET  /api/account/<hex>/transactions?kind=&way=&before=&limit=   the same of one address; way: in or out
+//!   GET  /api/tokens          tokens, the one that moved last first
+//!   GET  /api/accounts        addresses with the most coins free to spend
 //!   GET  /api/account/<hex>/tokens           tokens the address has or had, asked of their contracts
 //!   GET  /api/account/<hex>/token-transfers  movements of tokens from and to the address, newest first
 //!   GET  /api/account/<hex>/public-key         its ML-DSA-65 public key in hex; 404 until its first transaction is in a block
@@ -186,6 +191,16 @@ pub enum ApiReq {
     RecentTxs {
         limit: usize,
     },
+    /// a page of the chain's transactions, or of one address
+    Page(Page),
+    /// transactions that wait for a block
+    Pending {
+        limit: usize,
+    },
+    /// tokens, the one that moved last first
+    AllTokens,
+    /// addresses with the most coins
+    Richest,
     Genesis,
     Faucet {
         to: Address,
@@ -220,6 +235,74 @@ pub enum ApiReq {
         /// Some: a trial of a call that sends so many units along (`POST /api/try`)
         trial: Option<u64>,
     },
+}
+
+/// What a page of transactions is to hold.
+#[derive(Debug, PartialEq)]
+pub struct Page {
+    /// None: the whole chain
+    pub of: Option<Address>,
+    pub kind: Option<&'static str>,
+    /// only those the address signed (true), or only the others
+    pub out: Option<bool>,
+    /// where the page before ended: (number, 0) on the chain, (height, position) of an address
+    pub before: Option<(u64, u32)>,
+    pub limit: usize,
+}
+
+/// The groups by which lists are filtered.
+pub fn group(k: &TxKind) -> &'static str {
+    match k {
+        TxKind::Transfer { .. } => "payment",
+        TxKind::Deploy { .. }
+        | TxKind::Call { .. }
+        | TxKind::Upgrade { .. }
+        | TxKind::SetAdmin { .. } => "contract",
+        TxKind::Stake { .. }
+        | TxKind::Unstake { .. }
+        | TxKind::Unjail
+        | TxKind::Delegate { .. }
+        | TxKind::Undelegate { .. }
+        | TxKind::SetCommission { .. }
+        | TxKind::Evidence(_)
+        | TxKind::ProposalEvidence(_)
+        | TxKind::ClaimRewards { .. } => "stake",
+    }
+}
+
+fn page(of: Option<Address>, query: &str) -> Result<ApiReq, ApiReply> {
+    let mut p = Page {
+        of,
+        kind: None,
+        out: None,
+        before: None,
+        limit: 25,
+    };
+    for (k, v) in query.split('&').filter_map(|kv| kv.split_once('=')) {
+        match k {
+            "kind" => {
+                let one = ["payment", "contract", "stake"]
+                    .into_iter()
+                    .find(|g| *g == v);
+                p.kind = Some(one.ok_or_else(|| err(400, "kind is payment, contract or stake"))?);
+            }
+            "way" if of.is_some() => {
+                p.out = Some(match v {
+                    "in" => false,
+                    "out" => true,
+                    _ => return Err(err(400, "way is in or out")),
+                })
+            }
+            "before" => {
+                let (a, b) = v.split_once('-').unwrap_or((v, "0"));
+                let at = a.parse().ok().zip(b.parse().ok());
+                p.before = Some(at.ok_or_else(|| err(400, "before is the `next` of a page"))?);
+            }
+            "limit" => p.limit = v.parse().map_err(|_| err(400, "bad limit"))?,
+            _ => {}
+        }
+    }
+    Ok(ApiReq::Page(p))
 }
 
 pub struct ApiReply {
@@ -465,6 +548,18 @@ fn route(method: Method, url: &str, body: String, ip: String) -> Result<ApiReq, 
                 .unwrap_or(20);
             Ok(ApiReq::RecentTxs { limit })
         }
+        (Get, ["api", "transactions"]) => page(None, query),
+        (Get, ["api", "account", a, "transactions"]) => {
+            let a = parse_addr(a).ok_or_else(|| err(400, "bad address (64 hex chars)"))?;
+            page(Some(a), query)
+        }
+        (Get, ["api", "pending"]) => {
+            let limit = query.split('&').find_map(|kv| kv.strip_prefix("limit="));
+            let limit = limit.and_then(|v| v.parse().ok()).unwrap_or(20);
+            Ok(ApiReq::Pending { limit })
+        }
+        (Get, ["api", "tokens"]) => Ok(ApiReq::AllTokens),
+        (Get, ["api", "accounts"]) => Ok(ApiReq::Richest),
         (Get, ["api", "genesis"]) => Ok(ApiReq::Genesis),
         (Get, ["api", "receipt", id]) => parse_addr(id)
             .map(ApiReq::Receipt)
@@ -882,6 +977,47 @@ mod tests {
             assert_eq!(crate::rules::known(p), [1, 2, 3, 6].contains(&p));
         }
         assert_eq!(js.matches("[1, 2, 3, 6].includes(s.protocol)").count(), 2);
+    }
+
+    #[test]
+    fn what_a_page_is_to_hold() {
+        let ask = |url: &str| match route(Method::Get, url, String::new(), String::new()) {
+            Ok(ApiReq::Page(p)) => Ok(p),
+            Ok(_) => panic!("{url}: another question"),
+            Err(e) => Err(e.status),
+        };
+        let a = "ab".repeat(32);
+        let p = ask("/api/transactions").unwrap();
+        assert_eq!(
+            (p.of, p.kind, p.out, p.before, p.limit),
+            (None, None, None, None, 25)
+        );
+        let p = ask("/api/transactions?kind=stake&before=77&limit=5").unwrap();
+        assert_eq!(
+            (p.kind, p.before, p.limit),
+            (Some("stake"), Some((77, 0)), 5)
+        );
+        let p = ask(&format!("/api/account/{a}/transactions?way=in&before=9-3")).unwrap();
+        assert_eq!(
+            (p.of, p.out, p.before),
+            (Some([0xab; 32]), Some(false), Some((9, 3)))
+        );
+        for bad in [
+            "kind=x",
+            "before=",
+            "before=-1",
+            "before=1-",
+            "before=1-2-3",
+            "limit=-1",
+            "limit=x",
+        ] {
+            assert_eq!(ask(&format!("/api/transactions?{bad}")), Err(400), "{bad}");
+        }
+        assert_eq!(
+            ask(&format!("/api/account/{a}/transactions?way=up")),
+            Err(400)
+        );
+        assert_eq!(ask("/api/account/12/transactions"), Err(400));
     }
 
     #[test]

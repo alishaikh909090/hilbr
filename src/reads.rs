@@ -3,12 +3,13 @@
 //! (AUDIT_PREP F73). Nothing here changes anything.
 use crate::api::*;
 use crate::blocklog::BlockView;
-use crate::chain::{Block, ViewSnapshot};
+use crate::chain::{Block, Tx, ViewSnapshot};
 use crate::crypto::{Address, Hash, short};
 use crate::store::{BY_HOLDER, BY_TOKEN, BY_TX, Store};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Longest list the HTTP API returns (account history, recent transactions).
 pub const LIST_MAX: usize = 100;
@@ -25,7 +26,10 @@ pub struct Reads {
 
 /// Lines of the block list: a final block never changes, so each is made once.
 #[derive(Default)]
-pub struct Summaries(Mutex<HashMap<usize, Value>>);
+pub struct Summaries(
+    Mutex<HashMap<usize, Value>>,
+    Mutex<Option<(Instant, Value)>>,
+);
 impl Summaries {
     const MOST: usize = 5000;
     fn get(&self, v: &BlockView, h: usize) -> Option<Value> {
@@ -56,6 +60,12 @@ impl OneByOne<'_> {
         self.1.as_ref().map(|x| x.1.clone())
     }
 }
+
+/// Tokens looked at for the list of them, and those it shows.
+const TOKENS_SEEN: usize = 1000;
+const TOKENS_SHOWN: usize = 50;
+/// The list of the richest is made anew after this time: it looks at every account.
+const RICHEST_FOR: Duration = Duration::from_secs(30);
 
 const NO_INDEX: &str = "is not enabled on this node (--role validator); ask an RPC node";
 
@@ -90,6 +100,7 @@ impl Reads {
                 index("account history").unwrap_or_else(|| rows(self.store.addr_txs(a, LIST_MAX)))
             }
             ApiReq::RecentTxs { limit } => rows(self.store.recent_txs((*limit).clamp(1, LIST_MAX))),
+            ApiReq::Page(p) => index("transaction lookup").unwrap_or_else(|| self.page(p)),
             ApiReq::Sent(a) => index("account history").unwrap_or_else(|| {
                 let l = self.store.sent(BY_HOLDER, a, TOKEN_MOVES_MAX);
                 let mut b = OneByOne(&self.blocks, None);
@@ -144,6 +155,88 @@ impl Reads {
                 .then(|| sent.iter().rev().map(row).collect::<Vec<_>>())
                 .into();
         }
+        ok_json(v)
+    }
+
+    /// A page of transactions. Of those looked at, which are never more than LIST_MAX, it holds the ones that were asked for: it can be shorter than
+    /// `limit`, or empty, and still have a `next`.
+    fn page(&self, p: &Page) -> ApiReply {
+        let limit = p.limit.clamp(1, LIST_MAX);
+        // unfiltered: no more than are shown, and one to know whether there are more
+        let all = p.kind.is_none() && p.out.is_none();
+        let look = if all { limit + 1 } else { LIST_MAX + 1 };
+        let at = p.before.unwrap_or((u64::MAX, u32::MAX));
+        let list: Vec<(String, u64, u32)> = match &p.of {
+            None => (self.store.txs_before(at.0, look).into_iter())
+                .map(|(n, h, i)| (n.to_string(), h, i))
+                .collect(),
+            Some(a) => (self.store.addr_txs_before(a, at, look).into_iter())
+                .map(|(h, i)| (format!("{h}-{i}"), h, i))
+                .collect(),
+        };
+        let wanted = |t: &Tx| {
+            p.kind.is_none_or(|k| group(&t.body.kind) == k)
+                && p.out
+                    .is_none_or(|o| Some(t.sender()) == p.of && o || Some(t.sender()) != p.of && !o)
+        };
+        let mut blocks = OneByOne(&self.blocks, None);
+        let (mut rows, mut next, mut looked) = (vec![], None, 0);
+        for (name, h, i) in list.iter().take(look - 1) {
+            looked += 1;
+            next = Some(name);
+            let Some(b) = blocks.get(*h) else { continue };
+            let Some(t) = b.txs.get(*i as usize).filter(|t| wanted(t)) else {
+                continue;
+            };
+            let mut row = tx_row(&b, t);
+            // whether a contract did what it was asked
+            if group(&t.body.kind) == "contract"
+                && let Some((_, r)) = self.store.receipt(&t.id())
+            {
+                row["ok"] = json!(r.ok);
+            }
+            rows.push(row);
+            if rows.len() == limit {
+                break;
+            }
+        }
+        ok_json(json!({
+            "transactions": rows,
+            "next": next.filter(|_| looked < list.len()),
+            "looked_at": looked,
+            "total": p.of.is_none().then(|| self.store.tx_count()),
+        }))
+    }
+
+    /// Tokens, the one that moved last first, with what each says about itself.
+    pub fn all_tokens(&self, s: &ViewSnapshot) -> ApiReply {
+        let (list, more) = self.store.tokens(TOKENS_SEEN);
+        let shown: Vec<Address> = list.iter().take(TOKENS_SHOWN).map(|x| x.1).collect();
+        let mut tokens = crate::tokens::describe_all(s, &shown, None);
+        for t in &mut tokens {
+            let last = list.iter().find(|x| t["address"] == hex::encode(x.1));
+            t["last_moved"] = json!(last.map(|x| x.0));
+        }
+        ok_json(json!({"tokens": tokens, "total": list.len(), "more": more}))
+    }
+
+    /// Addresses with the most coins free to spend.
+    pub fn richest(&self, s: &ViewSnapshot) -> ApiReply {
+        let mut kept = self.short.1.lock().unwrap();
+        if let Some((when, v)) = &*kept
+            && when.elapsed() < RICHEST_FOR
+        {
+            return ok_json(v.clone());
+        }
+        let Some((list, total)) = s.richest(LIST_MAX) else {
+            return err(
+                404,
+                "this node keeps its accounts on disk (--low-memory) and cannot sort them; ask another one",
+            );
+        };
+        let row = |(a, x): &(Address, crate::chain::Account)| json!({"address": hex::encode(a), "balance": x.balance, "nonce": x.nonce, "contract": s.contract(a).is_some()});
+        let v = json!({"height": s.height(), "total": total, "accounts": list.iter().map(row).collect::<Vec<_>>()});
+        *kept = Some((Instant::now(), v.clone()));
         ok_json(v)
     }
 

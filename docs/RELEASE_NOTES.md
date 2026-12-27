@@ -1,5 +1,16 @@
 # Release notes
 
+## v0.36.0 — an explorer with everything in it (no rule changed)
+
+Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only what a node answers over HTTP, and the explorer.
+
+- **Transactions as they come.** One that waits for a block stands at the top, marked "Waiting", and becomes final in its place. A button holds the list still. Behind the first page are all the older ones, 25 at a time; up to now there were the latest 100 and no more.
+- **Filters**: payments, contracts, staking; for an address also in and out. A call that its contract refused has a red mark. The list can be saved as a table for a spreadsheet (the newest 1,000), and "When" changes between how long ago and the time.
+- **New pages**: tokens, and the addresses with the most coins free to spend. An address has tabs: transactions, movements of tokens, coins from contracts, the contract itself.
+- **The search proposes** blocks, validators, tokens, addresses and transactions while one types. The first page shows the last 100 blocks as two small pictures: how many transactions each had and how long it took.
+- New questions a node with `--role rpc` answers: `/api/transactions`, `/api/account/<address>/transactions` (both `?kind=&before=&limit=`, the second also `way=in` or `out`; `next` of one page is `before` of the next), `/api/pending`, `/api/tokens`, `/api/accounts`. One question looks at 100 transactions at most, so a filtered page can be short or empty and still have a `next`. The list of the richest is made anew every 30 s at most; a node with `--low-memory` does not have it.
+- **Checks:** 370 unit tests; all page tests in a browser on networks of protocol 6, the explorer's also on protocol 3. New in them: the pages walked from the newest transaction to the oldest are exactly what the node has, none twice and none left out; a payment that arrives while one looks; the saved table compared with the chain, with a contract call named like a formula. 40 visitors who ask the dearest questions, the new ones among them: 0.95 blocks a second (1.00 without), 802 answers a second (abuse H). The other checks of `tests/run-all.sh` were not run again; nothing they test has changed.
+
 ## v0.35.0 — the third draft of the new rules: protocol 6 (existing chains: no rule changed)
 
 Not audited. For chains of protocols 1 to 3 **nothing changes** in the rules, in the messages or on disk, and this version runs together with older ones. Chains made with the draft before (`--protocol 5`, v0.30.0 to v0.34.2) are refused by name: make a new one.

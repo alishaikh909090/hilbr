@@ -1334,6 +1334,21 @@ impl Store {
         .unwrap_or_default()
     }
 
+    /// The next `limit` transactions of an address below a place in the chain, newest first.
+    pub fn addr_txs_before(&self, a: &Address, at: (u64, u32), limit: usize) -> Vec<(u64, u32)> {
+        (|| -> Option<Vec<(u64, u32)>> {
+            let r = self.db.begin_read().ok()?;
+            let t = r.open_table(ADDR_TXS).ok()?;
+            let (lo, hi) = (addr_key(a, 0, 0), addr_key(a, at.0, at.1));
+            let it = t.range(&lo..&hi).ok()?.rev().take(limit).flatten();
+            Some(
+                it.map(|(k, _)| un12(k.value()[32..].try_into().unwrap()))
+                    .collect(),
+            )
+        })()
+        .unwrap_or_default()
+    }
+
     /// Coins that contracts sent from or to an address (`BY_HOLDER`) or in a transaction (`BY_TX`), newest first: (height, position, from, to,
     /// amount).
     pub fn sent(
@@ -1447,6 +1462,44 @@ impl Store {
             )
         })()
         .unwrap_or_default()
+    }
+
+    /// The next `limit` transactions of the chain below a number, newest first: (number, height, position).
+    pub fn txs_before(&self, seq: u64, limit: usize) -> Vec<(u64, u64, u32)> {
+        (|| -> Option<Vec<_>> {
+            let r = self.db.begin_read().ok()?;
+            let t = r.open_table(TX_SEQ).ok()?;
+            let it = t.range(..seq).ok()?.rev().take(limit).flatten();
+            let row = |(n, at): (u64, (u64, u32))| (n, at.0, at.1);
+            Some(it.map(|(n, v)| row((n.value(), un12(v.value())))).collect())
+        })()
+        .unwrap_or_default()
+    }
+
+    /// Tokens and the block in which each moved last, that one first. Looks at `most` of them, in the order of their addresses; also says whether
+    /// there are more.
+    pub fn tokens(&self, most: usize) -> (Vec<(u64, Address)>, bool) {
+        let mut out = vec![];
+        let more = (|| -> Option<bool> {
+            let r = self.db.begin_read().ok()?;
+            let t = r.open_table(TOKEN_MOVES).ok()?;
+            let end = move_key(BY_TOKEN, &[255; 32], u64::MAX, u32::MAX, u32::MAX);
+            let mut from = move_key(BY_TOKEN, &[0; 32], 0, 0, 0);
+            // one step for each token: from its first movement to its last, and on to the next one
+            while let Some(first) = t.range(&from..=&end).ok()?.next() {
+                if out.len() == most {
+                    return Some(true);
+                }
+                let a: Address = first.ok()?.0.value()[1..33].try_into().unwrap();
+                let hi = move_key(BY_TOKEN, &a, u64::MAX, u32::MAX, u32::MAX);
+                let last = t.range(&from..=&hi).ok()?.next_back()?.ok()?;
+                out.push((un12(last.0.value()[33..45].try_into().unwrap()).0, a));
+                from = hi;
+            }
+            Some(false)
+        })();
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        (out, more.unwrap_or(false))
     }
 
     /// The receipt of transaction `id`, if it is the receipt OF that transaction (the table is
@@ -1594,6 +1647,23 @@ mod tests {
             "newest first"
         );
         assert_eq!(s.recent_txs(3), vec![(30, 0), (29, 0), (28, 0)]);
+        // the same in pages: nothing twice, nothing left out
+        let (mut at, mut all) = (u64::MAX, vec![]);
+        loop {
+            let l = s.txs_before(at, 7);
+            let Some(last) = l.last() else { break };
+            at = last.0;
+            all.extend(l.iter().map(|x| (x.1, x.2)));
+        }
+        assert_eq!(all, s.recent_txs(100));
+        let (mut at, mut all) = ((u64::MAX, u32::MAX), vec![]);
+        loop {
+            let l = s.addr_txs_before(&vals[1].address(), at, 2);
+            let Some(last) = l.last() else { break };
+            at = *last;
+            all.extend(l);
+        }
+        assert_eq!(all, mine);
         // the tail: nothing after the last referenced record
         let (tail, state, _) = s.scan_tail();
         assert!(tail.is_empty() && state == Tail::Clean);

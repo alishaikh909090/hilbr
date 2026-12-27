@@ -108,6 +108,16 @@ impl Pool {
     pub fn iter(&self) -> impl Iterator<Item = (&Hash, &Tx)> {
         self.txs.iter().map(|(id, p)| (id, &p.tx))
     }
+    /// Those that came last, the newest first, and how long each has waited.
+    pub fn newest(&self, limit: usize) -> Vec<(&Tx, Duration)> {
+        let mut l: Vec<&Pending> = self.txs.values().collect();
+        if limit < l.len() {
+            l.select_nth_unstable_by_key(limit, |p| Reverse(p.seq));
+            l.truncate(limit);
+        }
+        l.sort_unstable_by_key(|p| Reverse(p.seq));
+        l.into_iter().map(|p| (&p.tx, p.came.elapsed())).collect()
+    }
     /// Is there one that can go into the next block? One that waits for a missing one before it cannot.
     pub fn any_ready(&self) -> bool {
         self.rows.values().any(|r| r.txs.contains_key(&r.nonce))

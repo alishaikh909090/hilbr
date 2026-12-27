@@ -1825,6 +1825,22 @@ impl ViewSnapshot {
     pub fn contract(&self, a: &Address) -> Option<crate::vm::ContractInfo> {
         self.contracts.get(a).cloned()
     }
+    /// The accounts with the most coins, and how many there are. None: they are on disk.
+    pub fn richest(&self, most: usize) -> Option<(Vec<(Address, Account)>, usize)> {
+        if self.accounts.base().is_some() {
+            return None;
+        }
+        let mut l: Vec<_> = self.accounts.iter().filter(|x| x.1.balance > 0).collect();
+        let total = l.len();
+        // by coins, and those with as many by address, so that the list is the same each time
+        let order = |x: &(&Address, &Account)| (std::cmp::Reverse(x.1.balance), *x.0);
+        if most < total {
+            l.select_nth_unstable_by_key(most, order);
+            l.truncate(most);
+        }
+        l.sort_unstable_by_key(order);
+        Some((l.into_iter().map(|(a, x)| (*a, x.clone())).collect(), total))
+    }
     /// Bytes of a contract's code: what every call pays for, whatever it does.
     pub fn code_bytes(&self, code_hash: &Hash) -> usize {
         self.code.get(code_hash).map_or(0, |c| c.len())

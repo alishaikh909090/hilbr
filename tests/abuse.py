@@ -279,7 +279,7 @@ if "G" in only:
 if "H" in only:
     print("\n=== H. dear questions ===", flush=True)
     t = n.api(0, f"block/{b['height']}")["transactions"][0]
-    ask = [f"/api/block/{b['height']}", "/api/blocks?limit=100", "/api/status", f"/api/account/{t['from']}/txs", "/api/txs?limit=100", f"/api/tx/{t['id']}", "/api/validators"]
+    ask = [f"/api/block/{b['height']}", "/api/blocks?limit=100", "/api/status", f"/api/account/{t['from']}/txs", "/api/txs?limit=100", "/api/transactions?kind=stake", f"/api/account/{t['from']}/transactions?way=in", "/api/pending?limit=100", "/api/tokens", "/api/accounts", f"/api/tx/{t['id']}", "/api/validators"]
     stop, done = [False], []
 
     def visitor(k):

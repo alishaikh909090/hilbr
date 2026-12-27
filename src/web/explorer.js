@@ -28,6 +28,7 @@ async function refreshTop() {
   try {
     const [s, blocks] = await Promise.all([api('/api/status'), api('/api/blocks?limit=26')]);
     status = s; tip = blocks[0]; setMoney(s);
+    if (s.faucet && !names[s.faucet.address]) names[s.faucet.address] = 'Faucet';
     $('net').textContent = 'testnet ' + s.chain_id;
     $('nav-faucet').hidden = !s.faucet;
     if (!tip) return;
@@ -46,7 +47,7 @@ async function refreshTop() {
 async function loadNames() {
   try {
     const v = await api('/api/validators');
-    names = {};
+    names = status && status.faucet ? {[status.faucet.address]: 'Faucet'} : {};
     v.validators.slice().sort((a, b) => b.stake - a.stake || (a.address < b.address ? -1 : 1)).forEach((x, i) => { names[x.address] = 'Validator ' + (i + 1); });
   } catch {}
 }
@@ -56,14 +57,30 @@ const blockRows = (blocks) => blocks.map((b) => `<div data-k="${b.height}">
     <span class="no">${blk(b.height)}</span>
     <div class="grow"><div>${b.txs ? plural(b.txs, 'transaction') : '<span class="muted">Empty</span>'}</div><div class="sub">by ${link(b.proposer)}</div></div>
     <div class="amt">${b.votes ? cells(b.votes, status ? status.validators : b.votes) : ''}<div class="sub">${esc(ago(b.time))}</div></div></div>`).join('');
+/** What became of a transaction, as a sign before it. A contract that refused is final, too: only the fee was paid. */
+const SIGNS = {
+  wait: ['Waits for a block', '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/>'],
+  bad: ['The contract refused it. Only the fee was paid', '<circle cx="8" cy="8" r="6.2"/><path d="m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4"/>'],
+  final: ['Final', '<circle cx="8" cy="8" r="6.2"/><path d="m5.2 8.2 2 2 3.6-4.1"/>'],
+};
+function stateSign(t) {
+  const k = t.pending ? 'wait' : t.ok === false ? 'bad' : 'final';
+  return `<svg class="state ${k}" width="18" height="18" viewBox="0 0 16 16" role="img" aria-label="${SIGNS[k][0]}"><title>${SIGNS[k][0]}</title><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${SIGNS[k][1]}</g></svg>`;
+}
+/** When something was: how long ago, or the time itself. A click on the heading changes it for all lists. */
+let exact = store.get('qchain.exact') === '1';
+const stamp = (ms) => ms > 1e12 ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : '';
+const when = (ms) => `<time title="${esc(exact ? ago(ms) : utc(ms))}">${esc(exact ? stamp(ms) : ago(ms))}</time>`;
+const whenHead = () => `<th scope="col" class="num opt"><button type="button" class="flip" id="when" title="${exact ? 'Show how long ago' : 'Show the time'}">${exact ? 'Time (UTC)' : 'When'}</button></th>`;
+const NONE_YET = 'No transactions yet. <a href="/wallet">Open the wallet</a> to send the first one.';
 function txRows(txs, me) {
-  if (!txs.length) return `<div class="muted">No transactions yet. <a href="/wallet">Open the wallet</a> to send the first one.</div>`;
+  if (!txs.length) return `<div class="muted">${NONE_YET}</div>`;
   return txs.map((t) => {
     const amt = amountOf(t.kind), to = toOf(t.kind);
-    return `<div data-k="${esc(t.id)}">
+    return `<div data-k="${esc(t.id)}"${t.pending ? ' class="waits"' : ''}>
     <span class="pair">${mark(t.from, 30)}${to ? mark(to, 30, isContract(t.kind)) : ''}</span>
-    <div class="grow"><div><a href="#/tx/${esc(t.id)}">${esc(typeName(t.kind))}</a></div><div class="sub">${link(t.from, 6, 4)}${to ? ' to ' + link(to, 6, 4) : ''}</div></div>
-    <div class="amt">${amt !== null ? `<b>${sign(t, me)}${money(amt)}</b>` : ''}<div class="sub">${esc(ago(t.time))}</div></div></div>`;
+    <div class="grow"><div><a href="#/tx/${esc(t.id)}">${esc(typeName(t.kind))}</a>${t.ok === false ? ' <span class="tag bad">Failed</span>' : ''}</div><div class="sub">${link(t.from, 6, 4)}${to ? ' to ' + link(to, 6, 4) : ''}</div></div>
+    <div class="amt">${amt !== null ? `<b>${sign(t, me)}${money(amt)}</b>` : ''}<div class="sub">${t.pending ? '<span class="tag wait">Waiting</span>' : when(t.time)}</div></div></div>`;
   }).join('');
 }
 /** − for what an address paid, + for what it got */
@@ -72,18 +89,88 @@ const phone = matchMedia('(max-width: 760px)');
 /** A table; on a phone the same as rows. */
 function txTable(list, me, inBlock) {
   if (phone.matches) return `<div class="rows">${txRows(list, me)}</div>`;
-  return `<div class="scroll"><table><thead><tr><th scope="col">Transaction</th><th scope="col">What</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Coins</th>${inBlock ? '' : '<th scope="col" class="num opt">Block</th><th scope="col" class="num opt">When</th>'}</tr></thead>
+  return `<div class="scroll"><table class="txs"><thead><tr><th scope="col">Transaction</th><th scope="col">What</th>${inBlock ? '' : `<th scope="col" class="num opt">Block</th>${whenHead()}`}<th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Coins</th><th scope="col" class="num opt">Fee</th></tr></thead>
   <tbody>${list.map((t) => {
-    const amt = amountOf(t.kind), to = toOf(t.kind), here = '<span class="muted">this address</span>';
-    return `<tr data-k="${esc(t.id)}"><td>${txl(t.id, 8, 4)}</td><td>${esc(typeName(t.kind))}</td><td>${t.from === me ? here : who(t.from)}</td>
-      <td>${to ? (to === me ? here : who(to, isContract(t.kind))) : '<span class="muted">–</span>'}</td>
-      <td class="num">${amt !== null ? sign(t, me) + money(amt) : '–'}</td>${inBlock ? '' : `<td class="num opt">${blk(t.height)}</td><td class="num muted opt">${esc(ago(t.time))}</td>`}</tr>`;
+    const amt = amountOf(t.kind), to = toOf(t.kind), here = '<span class="muted">this address</span>', way = me && to !== t.from ? (t.from === me ? '<span class="way">out</span>' : '<span class="way in">in</span>') : '';
+    return `<tr data-k="${esc(t.id)}"${t.pending ? ' class="waits"' : ''}><td><span class="who">${stateSign(t)}${txl(t.id, 8, 4)}</span></td><td><span class="kind" title="${esc(typeName(t.kind))}">${esc(typeName(t.kind))}</span></td>
+      ${inBlock ? '' : t.pending ? '<td class="num opt" colspan="2"><span class="tag wait">Waiting</span></td>' : `<td class="num opt">${blk(t.height)}</td><td class="num muted opt">${when(t.time)}</td>`}
+      <td>${t.from === me ? here : who(t.from)}</td><td>${to ? (to === me ? here : who(to, isContract(t.kind))) : '<span class="muted">–</span>'}${way}</td>
+      <td class="num">${amt !== null ? sign(t, me) + money(amt) : '–'}</td><td class="num muted opt">${money(t.fee)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
+}
+/** A page of transactions. The node looks at 100 at a time, so a rare kind needs more than one question. */
+const PAGE = 25, TRIES = 5;
+async function pageOf(path, ask, before, most = PAGE) {
+  const got = {rows: [], next: before || null, looked: 0, total: null};
+  for (let i = 0; i < TRIES && got.rows.length < most; i++) {
+    const q = new URLSearchParams({...ask, limit: Math.min(100, most - got.rows.length)});
+    if (got.next) q.set('before', got.next);
+    const r = await api(`${path}?${q}`);
+    got.rows.push(...r.transactions); got.next = r.next; got.looked += r.looked_at; got.total = r.total;
+    if (!r.next) break;
+  }
+  return got;
+}
+const KINDS = [['', 'All'], ['payment', 'Payments'], ['contract', 'Contracts'], ['stake', 'Staking']];
+const chips = (label, list, at, href) => `<div class="chips" role="group" aria-label="${label}">${list.map(([v, text]) => `<a href="${href(v)}"${v === at ? ' aria-current="true"' : ''}>${text}</a>`).join('')}</div>`;
+/** The address of this list with something else asked for; a new question begins on the first page. */
+const asks = (base, q, change) => { const n = new URLSearchParams(); for (const [k, v] of Object.entries({tab: q.get('tab'), kind: q.get('kind'), way: q.get('way'), ...change})) if (v) n.set(k, v); return base + (n.size ? '?' + n : ''); };
+/** Filters over a list of transactions, the list, and the way to the next page. */
+function txList(l, base, q, path, me, waiting = []) {
+  const kind = q.get('kind') || '', way = q.get('way') || '', before = q.get('before'), filtered = kind || way;
+  const ask = {...(kind && {kind}), ...(way && {way})}, rows = waiting.concat(l.rows);
+  csvOf = {path, ask, name: me ? short(me, 8, 0).replace('…', '') : 'all'};
+  const newer = before && asks(base, q, +before + PAGE <= l.total ? {before: +before + PAGE} : {});
+  const go = pager([['Newest', before ? asks(base, q, {}) : null], ...(l.total && !filtered ? [['Newer', newer]] : []), ['Older', l.next ? asks(base, q, {before: l.next}) : null]]);
+  return `<div class="bar2">${chips('Kind of transaction', KINDS, kind, (v) => asks(base, q, {kind: v}))}${me ? chips('Direction', [['', 'In and out'], ['in', 'In'], ['out', 'Out']], way, (v) => asks(base, q, {way: v})) : ''}<button type="button" class="btn small" id="csv" title="The newest 1,000 of this list, as a table for a spreadsheet">Save as CSV</button></div>
+    ${rows.length ? txTable(rows, me) : `<div class="empty">${filtered ? `None of this kind among the ${fmt(l.looked)} transactions looked at.${l.next ? ' There are older ones.' : ''}` : before ? 'Nothing older.' : me ? 'No transactions. It has neither sent nor received anything by itself.' : NONE_YET}</div>`}
+    ${before || l.next ? `<div class="more">${go}</div>` : ''}`;
+}
+let csvOf = null;
+async function saveCsv(b) {
+  const {path, ask, name} = csvOf, was = b.textContent;
+  b.disabled = true; b.textContent = 'Reading…';
+  try {
+    const all = []; let next = null;
+    for (let i = 0; i < 20 && all.length < 1000; i++) {
+      const r = await api(`${path}?${new URLSearchParams({...ask, limit: 100, ...(next && {before: next})})}`);
+      all.push(...r.transactions); next = r.next;
+      if (!next) break;
+    }
+    // a contract picks its methods' names: what a spreadsheet would take for a formula gets an apostrophe
+    const cell = (x) => { x = String(x ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return /[",\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+    const row = (t) => [t.id, t.height, stamp(t.time), typeName(t.kind), t.from, toOf(t.kind), amountOf(t.kind) === null ? '' : money(amountOf(t.kind)).replace(/,/g, ''), money(t.fee).replace(/,/g, ''), t.ok === false ? 'failed' : 'final'];
+    const text = [['transaction', 'block', 'time_utc', 'what', 'from', 'to', 'coins', 'fee', 'result'], ...all.slice(0, 1000).map(row)].map((l) => l.map(cell).join(',')).join('\r\n');
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text + '\r\n'], {type: 'text/csv'}));
+    a.href = url; a.download = `hilbr-transactions-${name}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    b.textContent = `Saved ${fmt(Math.min(1000, all.length))}`;
+  } catch (e) { b.textContent = 'Not saved: ' + e.message; }
+  setTimeout(() => { b.disabled = false; b.textContent = was; }, 2500);
+}
+
+/* ---------- the last 100 blocks as two small pictures ---------- */
+/** One bar for each block, the newest on the right. A quiet block still has a mark. */
+function bars(id, title, blocks, value, say, scale) {
+  const most = Math.max(...blocks.map(value), 0), top = scale(most) || 1;
+  return `<section class="panel chart" id="${id}"><header><h2>${title}</h2><span class="muted say" data-was="${esc(say(null, most))}">${esc(say(null, most))}</span></header>
+    <div class="bars" aria-hidden="true">${blocks.map((b) => `<a tabindex="-1" href="#/block/${b.height}" data-say="Block ${fmt(b.height)}: ${esc(say(b))}"><i${value(b) ? '' : ' class="zero"'} style="height:${(100 * value(b) / top).toFixed(1)}%"></i></a>`).join('')}</div>
+    <div class="ends muted"><span>${fmt(blocks.length)} blocks ago</span><span>now</span></div></section>`;
+}
+function activity(list) {
+  const l = list.filter((b) => b.height).reverse();
+  if (l.length < 3) return '';
+  const gaps = l.slice(1).map((b, i) => ({...b, gap: Math.max(0, b.time - l[i].time)})).filter((b) => b.height > 1);
+  const sum = l.reduce((n, b) => n + b.txs, 0);
+  return `<div class="two">${bars('chart-txs', 'Transactions in each block', l, (b) => b.txs, (b, most) => b ? plural(b.txs, 'transaction') : `${fmt(sum)} in all, at most ${fmt(most)} in one`, (m) => m)}
+    ${gaps.length > 1 ? bars('chart-time', 'Time from block to block', gaps, (b) => b.gap, (b, most) => b ? `${(b.gap / 1000).toFixed(1)} s after the one before` : `longest ${(most / 1000).toFixed(1)} s`, (m) => m) : ''}</div>`;
 }
 const pager = (l) => `<div class="pager">${l.map(([text, href]) => `<a class="btn small" ${href ? `href="${href}"` : 'aria-disabled="true"'}>${text}</a>`).join('')}</div>`;
 /** A public key is 3,904 characters long: its beginning, the rest on a click. */
 const keyOf = (a) => api(`/api/account/${encodeURIComponent(a)}/public-key`).then((r) => r.public_key).catch(() => null);
 const keyRow = (k) => `<details class="pk"><summary><span class="mono">${esc(k.slice(0, 32))}…</span> <span class="more">all ${fmt(k.length)} characters</span></summary><div class="mono">${esc(k)}</div></details><span class="muted">ML-DSA-65, ${fmt(k.length / 2)} bytes. The address is its fingerprint.</span>${copyBtn(k, 'Copy public key')}`;
+/** Two cards next to each other, if there are two. */
+const beside = (a, b) => a && b ? `<div class="two">${a}${b}</div>` : a || b;
 const kv = (rows) => `<dl class="kv">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
 /** A long list: the first 50, and the rest when asked for. */
@@ -94,15 +181,66 @@ function longList(list, me, inBlock) {
   return `<div id="long">${txTable(list.slice(0, FIRST), me, inBlock)}<div class="more"><button type="button" class="btn" id="all">Show all ${fmt(list.length)}</button></div></div>`;
 }
 let later = null;
-main.addEventListener('click', (e) => { if (e.target.id === 'all' && later) later(); });
+main.addEventListener('click', (e) => {
+  const b = e.target.closest('button, [role=tab]'); if (!b) return;
+  if (b.id === 'all' && later) later();
+  if (b.id === 'csv') saveCsv(b);
+  if (b.id === 'when') { exact = !exact; store.set('qchain.exact', exact ? '1' : '0'); route(); }
+  if (b.dataset.tab) openTab(b.dataset.tab, true);
+});
+main.addEventListener('keydown', (e) => {
+  const by = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (!by || e.target.getAttribute('role') !== 'tab') return;
+  const l = [...main.querySelectorAll('[role=tab]')], to = l[(l.indexOf(e.target) + by + l.length) % l.length];
+  e.preventDefault(); to.focus(); openTab(to.dataset.tab, true);
+});
+main.addEventListener('pointerover', (e) => {
+  const b = e.target.closest('.bars a'), say = b && b.closest('.chart').querySelector('.say');
+  main.querySelectorAll('.say').forEach((x) => { if (x !== say) x.textContent = x.dataset.was; });
+  if (say) say.textContent = b.dataset.say;
+});
+main.addEventListener('pointerleave', () => main.querySelectorAll('.say').forEach((x) => { x.textContent = x.dataset.was; }));
+/* one address under the pointer: the same one is marked wherever else it stands */
+if (matchMedia('(hover: hover)').matches) document.addEventListener('pointerover', (e) => {
+  const a = e.target.closest('a[href^="#/address/"]'), href = a && a.getAttribute('href');
+  main.querySelectorAll('a.same').forEach((x) => { if (x.getAttribute('href') !== href) x.classList.remove('same'); });
+  if (!a || !main.contains(a)) return;
+  const l = [...main.querySelectorAll('.who a, .sub a')].filter((x) => x.getAttribute('href') === href);
+  if (l.length > 1) l.forEach((x) => x.classList.add('same'));
+});
+/** Tabs of one page: all of it is there already, so nothing is asked again. The page's address remembers which is open. */
+function openTab(name, remember) {
+  main.querySelectorAll('[role=tab]').forEach((t) => { const on = t.dataset.tab === name; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+  main.querySelectorAll('[role=tabpanel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  showTab();
+  if (!remember) return;
+  const [path, qs] = location.hash.split('?'), q = new URLSearchParams(qs || '');
+  q.set('tab', name); history.replaceState(null, '', `${path}?${q}`); shown = location.hash.replace(/^#\/?/, '');
+}
+/** On a phone the open tab can stand outside the row. */
+function showTab() { const t = main.querySelector('[role=tab][aria-selected=true]'); if (t) t.parentElement.scrollLeft = t.offsetLeft - 40; }
+function tabs(list, open) {
+  const l = list.filter(Boolean), at = l.some((t) => t[0] === open) ? open : l[0][0];
+  return `<div id="tabs"><div class="tabbar" role="tablist" aria-label="About this address">${l.map(([k, text, n]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="panel-${k}" data-tab="${k}" aria-selected="${k === at}" tabindex="${k === at ? 0 : -1}">${text}${n ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>
+    ${l.map(([k, , , html]) => `<div role="tabpanel" id="panel-${k}" aria-labelledby="tab-${k}" data-panel="${k}"${k === at ? '' : ' hidden'}>${html}</div>`).join('')}</div>`;
+}
 /** What stands on the band above a page of lists. */
 const head = (title, text, side = '') => `<div class="stage"><div class="grow"><h1>${title}</h1>${text ? `<p>${text}</p>` : ''}</div>${side}</div>`;
+
+const groupOf = (k) => k.type === 'transfer' ? 'payment' : isContract(k) ? 'contract' : 'stake';
+/** What waits for a block, then what is in one. */
+async function recent(n) {
+  const [wait, l] = await Promise.all([api('/api/pending?limit=' + n), api('/api/transactions?limit=' + n)]);
+  const has = new Set(l.transactions.map((t) => t.id));
+  return wait.transactions.filter((t) => !has.has(t.id)).concat(l.transactions).slice(0, n);
+}
+let paused = false;
 
 /* ---------- pages ---------- */
 // each returns what stands on the band (`stage`) and what is below it (`html`)
 const pages = {
   async home() {
-    const [s, blocks, txs, v] = await Promise.all([api('/api/status'), api('/api/blocks?limit=8'), api('/api/txs?limit=8'), api('/api/validators')]);
+    const [s, blocks, txs, v] = await Promise.all([api('/api/status'), api('/api/blocks?limit=100'), recent(8), api('/api/validators')]);
     return {html: `<dl class="facts">
       <div><dt>Time per block</dt><dd>${seconds(s.avg_block_ms)}<small>middle of the last 100</small></dd></div>
       <div><dt>Transactions</dt><dd>${fmt(s.total_txs)}<small>${fmt(s.mempool)} waiting now</small></dd></div>
@@ -110,9 +248,10 @@ const pages = {
       <div><dt>Coins staked</dt><dd>${whole(s.total_stake)}<small>${s.supply ? (100 * s.total_stake / s.supply).toFixed(1) : 0}% of all coins</small></dd></div>
       <div><dt>All coins</dt><dd>${whole(s.supply)}<small>${whole(s.minted)} earned by validators</small></dd></div>
     </dl>
+    ${activity(blocks)}
     <div class="two">
       <section class="panel"><header><h2>Transactions</h2><a href="#/txs">See all</a></header><div class="rows">${txRows(txs)}</div></section>
-      <section class="panel"><header><h2>Blocks</h2><a href="#/blocks">See all</a></header><div class="rows">${blockRows(blocks)}</div></section>
+      <section class="panel"><header><h2>Blocks</h2><a href="#/blocks">See all</a></header><div class="rows">${blockRows(blocks.slice(0, 8))}</div></section>
     </div>`};
   },
 
@@ -129,9 +268,27 @@ const pages = {
     </table></div></section>`};
   },
 
-  async txs() {
-    const list = await api('/api/txs?limit=100');
-    return {stage: head('Transactions', list.length ? `The latest ${list.length}, newest first.` : ''), html: `<section class="panel">${list.length ? txTable(list) : '<div class="rows">' + txRows(list) + '</div>'}</section>`};
+  async txs(q) {
+    const before = q.get('before'), kind = q.get('kind'), first = !before;
+    const [l, wait] = await Promise.all([pageOf('/api/transactions', kind ? {kind} : {}, before), first ? api('/api/pending?limit=25') : {total: 0, transactions: []}]);
+    const inBlock = new Set(l.rows.map((t) => t.id)), waiting = wait.transactions.filter((t) => !inBlock.has(t.id) && (!kind || groupOf(t.kind) === kind));
+    return {stage: head('Transactions', `${fmt(l.total)} in the chain${first ? `, ${fmt(wait.total - wait.transactions.filter((t) => inBlock.has(t.id)).length)} waiting for a block now` : ''}.`, first ? `<button type="button" class="btn live${paused ? '' : ' on'}" id="live" aria-pressed="${!paused}">${paused ? 'Paused. Go on' : 'Live'}</button>` : ''),
+      html: `<section class="panel" id="list">${txList(l, '#/txs', q, '/api/transactions', null, waiting)}</section>`};
+  },
+
+  async tokens() {
+    const r = await api('/api/tokens');
+    return {stage: head('Tokens', 'Contracts that keep balances of their own. Anyone can make one and give it any name, also one that exists already: what counts is the address.'),
+      html: `<section class="panel">${r.tokens.length ? `<div class="scroll"><table><thead><tr><th scope="col">Token</th><th scope="col">Address</th><th scope="col" class="num">All of them</th><th scope="col" class="opt">Who can make more</th><th scope="col" class="num opt">Moved last in block</th></tr></thead>
+        <tbody>${r.tokens.map((t) => `<tr><td><span class="who">${mark(t.address, 34, true)}<span><a href="#/address/${esc(t.address)}">${esc(tokenName(t))}</a>${t.symbol && t.name ? `<div class="sub">${esc(t.name)}</div>` : ''}</span></span></td><td><a class="mono" href="#/address/${esc(t.address)}" title="${esc(t.address)}">${esc(short(t.address))}</a></td>
+          <td class="num">${t.supply ? units(t.supply, t.decimals) : '<span class="muted">not said</span>'}</td><td class="opt">${t.owner ? who(t.owner) : t.standard ? 'Nobody' : '<span class="muted">not said</span>'}</td><td class="num opt">${t.last_moved ? blk(t.last_moved) : '–'}</td></tr>`).join('')}</tbody></table></div>${r.total > r.tokens.length || r.more ? `<div class="empty">The ${r.tokens.length} that moved last, of ${fmt(r.total)}${r.more ? ' or more' : ''}.</div>` : ''}` : '<div class="empty">No token has moved yet. <a href="/wallet">Make one in the wallet</a>.</div>'}</section>`};
+  },
+
+  async accounts() {
+    const r = await api('/api/accounts'), all = status.supply || 1;
+    return {stage: head('Addresses', `${plural(r.total, 'address', 'addresses')} hold coins. These have the most that are free to spend; coins that are staked are not counted here.`),
+      html: `<section class="panel"><div class="scroll"><table><thead><tr><th scope="col" class="num opt">Place</th><th scope="col">Address</th><th scope="col" class="num">Coins</th><th scope="col" class="opt">Of all coins</th><th scope="col" class="num opt">Transactions sent</th></tr></thead>
+        <tbody>${r.accounts.map((x, i) => `<tr><td class="num muted opt">${i + 1}</td><td><span class="who">${mark(x.address, 24, x.contract)}${phone.matches ? link(x.address, 6, 4) : link(x.address)}</span>${x.contract ? ' <span class="tag plain">Contract</span>' : ''}</td><td class="num">${money(x.balance)}</td><td class="opt"><span class="who"><span class="meter"><i style="width:${Math.min(100, 100 * x.balance / all).toFixed(1)}%"></i></span>${x.balance / all < 0.0001 ? 'under 0.01' : (100 * x.balance / all).toFixed(2)}%</span></td><td class="num opt">${fmt(x.nonce)}</td></tr>`).join('')}</tbody></table></div></section>`};
   },
 
   async validators() {
@@ -200,9 +357,12 @@ const pages = {
       pay && ['Token contract', `<span class="mono"><a href="#/address/${esc(pay.token)}">${esc(pay.token)}</a></span>${copyBtn(pay.token)}`],
       k.type === 'set_commission' && ['New commission', `${(k.amount / 100).toFixed(2)}%`],
       k.height !== undefined && ['Offence in block', `${blk(k.height)}${k.round !== undefined ? ` <span class="muted">round ${k.round}</span>` : ''}`],
+      !t.pending && ['Block', `${blk(t.height)} <span class="muted">place ${fmt(t.index + 1)} in it, ${esc(utc(t.time))}</span>`],
+      amt !== null && !pay && ['Amount', coins(amt)],
       ['Fee', coins(t.fee)],
       ['Number of the sender\'s transaction', fmt(t.nonce)],
-      t.bytes && ['Size', `${fmt(t.bytes)} bytes`],
+      t.bytes && ['Size', `${fmt(t.bytes)} bytes, ${fmt(t.sig_bytes)} of them the signature`],
+      ['For programs', `<a href="/api/tx/${esc(t.id)}" target="_blank" rel="noreferrer">What the node says about it, as JSON</a>`],
       t.carries_pubkey && ['Public key', `<div>This is the sender's first transaction, so it carries the public key.</div>${key ? keyRow(key) : ''}`]])}</section>`};
   },
 
@@ -210,12 +370,13 @@ const pages = {
     a = String(a).toLowerCase();
     const at = encodeURIComponent(a), or = (path) => api(path).catch(() => null);
     // all at once: on a slow line each round trip is seen
-    const [acc, txs, con, ask, held, mv, its, paid, key] = await Promise.all([api('/api/account/' + at), api('/api/account/' + at + '/txs'), or('/api/contract/' + at),
+    const [acc, txs, con, ask, held, mv, its, paid, key] = await Promise.all([api('/api/account/' + at), pageOf('/api/account/' + at + '/transactions', {...(q.get('kind') && {kind: q.get('kind')}), ...(q.get('way') && {way: q.get('way')})}, q.get('before')), or('/api/contract/' + at),
       or('/api/token/' + at), or('/api/account/' + at + '/tokens'), or('/api/account/' + at + '/token-transfers'), or('/api/token/' + at + '/transfers'), or('/api/account/' + at + '/contract-payments'), keyOf(a)]);
     const safe = con && MULTISIG.includes(con.code_hash) && await api('/api/view', {method: 'POST', body: JSON.stringify({contract: a, method: 'owners_of'})}).then((r) => (r.ok ? r.return : null)).catch(() => null);
     const tok = con && con.known?.name !== 'collection' && ask && (ask.token.standard || (ask.token.name && ask.token.supply)) ? ask.token : null, own = tok && its;
     const kind = con && con.known ? con.known.name : '', pool = kind === 'exchange' && await poolOf(a).catch(() => null), coll = kind === 'collection' && await collOf(a).catch(() => null);
     const shown = acc.address_checked && acc.address_checked.toLowerCase() === a ? acc.address_checked : a; // with the capitals that show a typing mistake
+    const much = (l) => l.length >= 50 ? '50+' : l.length;
     const given = acc.delegations.reduce((x, d) => x + d.amount, 0), back = acc.unbonding.reduce((x, u) => x + u.amount, 0);
     const isVal = !!acc.validator_status;
     const all = acc.balance + acc.stake + given + back;
@@ -227,16 +388,16 @@ const pages = {
         acc.delegations.length && ['Delegated', acc.delegations.map((d) => `<div>${coins(d.amount)} to ${who(d.validator)}</div>`).join('')],
         acc.unbonding.length && ['On their way back', acc.unbonding.map((u) => `<div>${coins(u.amount)}, free ${u.release_ms ? until(u, 'release') : 'at block ' + blk(u.release)}</div>`).join('')]]) : ''}</section>` : ''}
     ${pool ? poolCard(pool, con) : ''}${coll ? collCard(coll, con) : ''}${tok ? tokenCard(tok, pool) : ''}${safe ? safeCard(safe, con) : ''}
-    ${own && own.transfers.length ? `<section class="panel"><header><h2>${own.transfers.length >= 50 ? 'Latest 50 movements' : plural(own.transfers.length, 'movement')} of this token</h2></header>${moveTable(own.transfers, own.tokens)}</section>` : ''}
-    ${held && held.tokens.some((t) => t.balance && t.balance !== '0') ? heldCard(held) : ''}
-    ${mv && mv.transfers.length ? `<section class="panel"><header><h2>Tokens in and out</h2></header>${moveTable(mv.transfers, mv.tokens, a)}</section>` : ''}
-    ${paid && paid.payments.length ? `<section class="panel"><header><h2>${con ? 'Coins it paid or got from contracts' : 'Coins from contracts'}</h2>${paid.from_block > 1 ? `<span class="muted">this node lists them from block ${fmt(paid.from_block)} on</span>` : ''}</header>${moveTable(paid.payments, {}, a)}</section>` : ''}
-    ${con ? contractCard(con) : ''}
-    <section class="panel"><header><h2>${txs.length ? (txs.length >= 100 ? 'Latest 100 transactions' : plural(txs.length, 'transaction')) : 'No transactions'}</h2></header>
-      ${txs.length ? longList(txs, a) : ''}</section>
-    <section class="panel"><header><h2>Details</h2></header>${kv([
-      !con && ['Transactions sent', `${fmt(acc.nonce)}${acc.pending ? ` <span class="tag wait">${acc.pending} waiting</span>` : ''}`],
-      ['Public key', con ? 'None. Only the contract\'s own code can move its coins.' : key ? keyRow(key) : acc.has_pubkey ? 'Known to the chain (ML-DSA-65). Load the page again to see it.' : 'Not known yet. It comes with the first transaction sent.']])}</section>`, wire: con && (() => wireContract(con))};
+    ${beside(con ? '' : `<section class="panel"><header><h2>Details</h2></header>${kv([
+      ['Transactions sent', `${fmt(acc.nonce)}${acc.pending ? ` <span class="tag wait">${acc.pending} waiting</span>` : ''}`],
+      ['Public key', key ? keyRow(key) : acc.has_pubkey ? 'Known to the chain (ML-DSA-65). Load the page again to see it.' : 'Not known yet. It comes with the first transaction sent.']])}</section>`, held && held.tokens.some((t) => t.balance && t.balance !== '0') ? heldCard(held) : '')}
+    ${tabs([
+      ['txs', 'Transactions', '', `<section class="panel">${txList(txs, '#/address/' + a, q, '/api/account/' + at + '/transactions', a)}</section>`],
+      own && own.transfers.length && ['own', 'Movements of this token', much(own.transfers), `<section class="panel"><header><h2>${own.transfers.length >= 50 ? 'Latest 50 movements' : plural(own.transfers.length, 'movement')} of this token</h2></header>${moveTable(own.transfers, own.tokens)}</section>`],
+      mv && mv.transfers.length && ['tokens', 'Tokens in and out', much(mv.transfers), `<section class="panel"><header><h2>Tokens in and out</h2></header>${moveTable(mv.transfers, mv.tokens, a)}</section>`],
+      paid && paid.payments.length && ['paid', con ? 'Coins paid and received' : 'Coins from contracts', much(paid.payments), `<section class="panel"><header><h2>${con ? 'Coins it paid or got from contracts' : 'Coins from contracts'}</h2>${paid.from_block > 1 ? `<span class="muted">this node lists them from block ${fmt(paid.from_block)} on</span>` : ''}</header>${moveTable(paid.payments, {}, a)}</section>`],
+      con && ['contract', 'Contract', '', contractCard(con)],
+    ], q.get('tab') || (q.has('before') || q.has('kind') || q.has('way') ? 'txs' : own && own.transfers.length && !pool ? 'own' : con ? 'contract' : 'txs'))}`, wire: con && (() => wireContract(con))};
   },
 
   async faucet(q, to = '') {
@@ -358,6 +519,7 @@ function wireContract(c) {
 }
 function contractCard(c) {
   return `${c.about ? methodsCard(c) : ''}<section class="panel"><header><h2>Contract</h2></header>${kv([
+    ['Public key', 'None. Only the contract\'s own code can move its coins.'],
     ['Made by', `${who(c.deployer)} in block ${blk(c.deployed_at)}`],
     ['Who can change the code', c.admin ? who(c.admin) : 'Nobody'],
     ['Code', `${fmt(c.code_bytes)} bytes of WebAssembly${c.upgraded_at ? `, replaced in block ${blk(c.upgraded_at)}` : ''} <span class="muted mono">${esc(c.code_hash)}</span>`],
@@ -382,6 +544,7 @@ async function route() {
   const [path, qs] = raw.split('?');
   const parts = path.split('/').filter(Boolean);
   const name = parts[0] || 'home', moved = shown !== raw;
+  const same = moved && shown !== null && shown.split('?')[0] === path; // the same page, asked for something else: stay where the list is
   const page = Object.hasOwn(pages, name) && pages[name];
   if (moved) later = null;
   const asked = $('q').value; // what is typed from here on belongs to the visitor, not to the page that is being fetched
@@ -395,6 +558,7 @@ async function route() {
   }
   if (token !== routeToken) return;
   const put = () => {
+    const at = document.activeElement, held = at && at.closest('#page, #stage') ? at.id : ''; // who works with the keys stays on the button that was pressed
     document.querySelectorAll('#nav a[data-p]').forEach((a) => { const on = a.dataset.p === name; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     const home = name === 'home', had = new Set(Array.from(main.querySelectorAll('[data-k]'), (x) => x.dataset.k));
     $('band').classList.toggle('home', home);
@@ -405,12 +569,14 @@ async function route() {
     main.innerHTML = got.html;
     if (note) main.prepend(note);
     if (got.wire) got.wire();
+    showTab();
+    if (held) { const e = document.getElementById(held); if (e && document.activeElement !== e) e.focus({preventScroll: true}); }
     if (got.scene) got.scene(); else if (!home) { Chain.leave(); $('scene').innerHTML = ''; }
-    if (moved) window.scrollTo(0, 0); else if (had.size) main.querySelectorAll('[data-k]').forEach((x) => { if (!had.has(x.dataset.k)) x.classList.add('new'); });
+    if (same) { const l = $('list') || $('tabs'); if (l && l.getBoundingClientRect().top < 0) l.scrollIntoView({block: 'start'}); } else if (moved) window.scrollTo(0, 0); else if (had.size) main.querySelectorAll('[data-k]').forEach((x) => { if (!had.has(x.dataset.k)) x.classList.add('new'); });
     if (home && moved) refreshTop();
     if (name === 'faucet') wireFaucet();
   };
-  const soft = moved && shown !== null && document.startViewTransition && !document.hidden && !got.scene && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const soft = moved && !same && shown !== null && document.startViewTransition && !document.hidden && !got.scene && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   shown = raw;
   if (soft) {
     const from = touched; touched = null;
@@ -423,7 +589,7 @@ async function route() {
     });
     t.ready.catch(() => {}); t.finished.catch(() => {});
   } else put();
-  const title = {blocks: 'Blocks', txs: 'Transactions', validators: 'Validators', faucet: 'Free test coins', block: 'Block ' + parts[1], tx: 'Transaction ' + short(parts[1]), address: 'Address ' + short(parts[1])}[name];
+  const title = {blocks: 'Blocks', txs: 'Transactions', tokens: 'Tokens', accounts: 'Addresses', validators: 'Validators', faucet: 'Free test coins', block: 'Block ' + parts[1], tx: 'Transaction ' + short(parts[1]), address: 'Address ' + short(parts[1])}[name];
   document.title = title ? `${title}, Hilbr` : 'Hilbr explorer';
 }
 const sentence = (t) => { t = String(t); return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); };
@@ -461,10 +627,60 @@ function wireFaucet() {
     } catch (e) { $('fa-out').innerHTML = `<span class="tag bad">Not sent</span> ${esc(e.message)}`; }
   };
 }
+/* what is meant, while it is typed: blocks, names, tokens, and addresses and transactions seen lately */
+const Hints = {
+  list: [], at: -1, known: null, when: 0,
+  async load() { // asked once in a while, and only by whoever searches
+    if (this.known && Date.now() - this.when < 30000) return this.known;
+    const [t, x, a] = await Promise.all([api('/api/tokens').catch(() => ({tokens: []})), api('/api/transactions?limit=100').catch(() => ({transactions: []})), api('/api/accounts').catch(() => ({accounts: []}))]);
+    this.when = Date.now();
+    const seen = new Set(a.accounts.map((y) => y.address)); for (const y of x.transactions) { seen.add(y.from); if (toOf(y.kind)) seen.add(toOf(y.kind)); }
+    return this.known = {tokens: t.tokens, txs: x.transactions, addresses: [...seen]};
+  },
+  async find(text) {
+    const q = text.trim().toLowerCase().replace(/^#/, ''), out = [];
+    if (!q) return out;
+    const n = /^\d[\d,]*$/.test(q) ? +q.replace(/,/g, '') : NaN;
+    if (status && n <= status.height) out.push({href: `#/block/${n}`, what: 'Block', text: fmt(n)});
+    const k = await this.load(), tag = (a) => mark(a, 24);
+    for (const [a, name] of Object.entries(names)) if (name.toLowerCase().includes(q)) out.push({href: '#/address/' + a, what: 'Address', text: name, sub: short(a), pic: tag(a)});
+    for (const t of k.tokens) if ([t.symbol, t.name].some((x) => x && x.toLowerCase().includes(q))) out.push({href: '#/address/' + t.address, what: 'Token', text: tokenName(t), sub: short(t.address), pic: mark(t.address, 24, true)});
+    if (/^[0-9a-f]{3,64}$/.test(q)) {
+      for (const a of k.addresses) if (a.startsWith(q)) out.push({href: '#/address/' + a, what: 'Address', text: nameOf(a), sub: names[a] ? short(a) : '', pic: tag(a)});
+      for (const t of k.txs) if (t.id.startsWith(q)) out.push({href: '#/tx/' + t.id, what: 'Transaction', text: short(t.id), sub: typeName(t.kind)});
+    }
+    return out.slice(0, 7);
+  },
+  draw() {
+    const box = $('hints'), q = $('q');
+    box.innerHTML = this.list.map((h, i) => `<a role="option" id="hint-${i}" tabindex="-1" aria-selected="${i === this.at}" href="${h.href}">${h.pic || '<span class="nopic"></span>'}<span class="grow">${esc(h.text)}${h.sub ? ` <span class="muted mono">${esc(h.sub)}</span>` : ''}</span><span class="muted">${h.what}</span></a>`).join('');
+    box.hidden = !this.list.length;
+    q.setAttribute('aria-expanded', !box.hidden);
+    if (this.at >= 0) q.setAttribute('aria-activedescendant', 'hint-' + this.at); else q.removeAttribute('aria-activedescendant');
+    const r = $('search').getBoundingClientRect();
+    Object.assign(box.style, {left: r.left + scrollX + 'px', top: r.bottom + scrollY + 6 + 'px', width: r.width + 'px'});
+  },
+  close() { this.asked = ''; this.list = []; this.at = -1; this.draw(); },
+};
+$('q').addEventListener('input', async () => {
+  const text = Hints.asked = $('q').value, l = await Hints.find(text).catch(() => []);
+  if (Hints.asked === text && document.activeElement === $('q')) { Hints.list = l; Hints.at = -1; Hints.draw(); }
+});
+$('q').addEventListener('keydown', (e) => {
+  const n = Hints.list.length, by = {ArrowDown: 1, ArrowUp: -1}[e.key];
+  if (e.key === 'Escape' && n) { e.preventDefault(); Hints.close(); }
+  if (by && n) { e.preventDefault(); Hints.at = (Hints.at + by + n + (Hints.at < 0 && by < 0 ? 1 : 0)) % n; Hints.draw(); }
+  if (e.key === 'Enter' && Hints.at >= 0) { e.preventDefault(); const to = Hints.list[Hints.at].href; Hints.close(); $('q').value = ''; $('q').blur(); location.hash = to; }
+});
+$('hints').addEventListener('pointerdown', (e) => e.preventDefault()); // the field keeps the focus until the click is done
+$('hints').addEventListener('click', (e) => { if (e.target.closest('a')) { Hints.close(); $('q').value = ''; $('q').blur(); } });
+$('q').addEventListener('blur', () => Hints.close());
+addEventListener('resize', () => { if (Hints.list.length) Hints.draw(); });
 let searches = 0;
 $('search').onsubmit = async (ev) => {
   ev.preventDefault();
   const q = $('q').value.trim().replace(/^#/, '');
+  Hints.close();
   if (!q) return;
   const mine = ++searches; // the answer to an older search is of no use any more
   try {
@@ -493,19 +709,27 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', route);
 phone.addEventListener('change', () => { if (!Array.from(main.querySelectorAll('input'), (i) => i.value).join('')) route(); }); // turning a phone must not empty a form
+$('stage').addEventListener('click', (e) => { if (e.target.id === 'live') { paused = !paused; route(); } });
 $('skip').onclick = (e) => { e.preventDefault(); $('main').focus(); $('main').scrollIntoView(); }; // the address after # names a page here
 (async () => {
   await Promise.all([refreshTop(), loadNames()]);
   route();
   let ticks = 0;
-  setInterval(async () => {
-    if (document.hidden) return;
-    const before = tip && tip.height;
-    await refreshTop();
-    if (++ticks % 10 === 0) loadNames();
-    const name = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || 'home';
-    const live = name === 'home' || (name === 'blocks' && !location.hash.includes('before')) || name === 'txs' || name === 'validators' || (name === 'tx' && $('stage').textContent.includes('Not final yet')) || (name === 'block' && $('stage').textContent.includes('the newest block'));
-    const busy = getSelection().toString() || document.activeElement.closest('#page, #stage, #scene');
-    if (live && tip && tip.height !== before && !busy) route();
-  }, 2500);
+  let seen = '';
+  const state = () => status && tip ? `${tip.height} ${status.mempool}` : '';
+  const tick = async () => {
+    if (!document.hidden) {
+      const before = state();
+      await refreshTop();
+      if (++ticks % 15 === 0) loadNames();
+      const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), name = path.split('/')[0] || 'home', old = (qs || '').includes('before');
+      const list = name === 'home' || (name === 'txs' && !old); // these show what waits, so they also move between blocks
+      const live = (list && !(name === 'txs' && paused)) || (name === 'blocks' && !old) || name === 'validators' || (name === 'tx' && $('stage').textContent.includes('Not final yet')) || (name === 'block' && $('stage').textContent.includes('the newest block'));
+      const at = document.activeElement, busy = getSelection().toString() || (at.closest('#page, #stage, #scene') && !(at.id && at.tagName === 'BUTTON')); // `put` finds a button with a name again
+      const now = state(), news = list ? now !== seen || now !== before : now.split(' ')[0] !== before.split(' ')[0];
+      if (live && now && news && !busy) { seen = now; await route(); }
+    }
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1500);
 })();

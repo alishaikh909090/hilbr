@@ -1,6 +1,6 @@
-# Hilbr protocol specification (v0.35.0)
+# Hilbr protocol specification (v0.36.0)
 
-Status: describes what Hilbr v0.35.0 does, so that an auditor can check the code against it and another
+Status: describes what Hilbr v0.36.0 does, so that an auditor can check the code against it and another
 team could write a compatible client. Not audited. Where this document and the code disagree, the code
 is what runs today and the disagreement is a bug to report.
 
@@ -476,7 +476,7 @@ and 32 in progress at most, message rate limits per peer (a `View` costs 10 mess
 one silent for 15 s is disconnected and redialed. What comes in is worked off in this order (v0.34, `src/inbox.rs`): active validators and the seeds the operator named, then the API and everybody else in turns;
 a stranger has at most 64 messages or 512 KB waiting. Of the limit a message takes one unit for each 16 KB, a wrong signature 25 and a wrong block 100; three identities banned within ten minutes ban their address for ten.
 Addresses of nodes are kept in two lists, those that have answered and those only heard of; only the first is told to others and written to `peers.txt` (`src/peers.rs`). HTTP API (`src/http.rs`): 256 connections, 32 per address, 4 requests answered at a time, 20 requests per second per IP,
-cross-site POSTs refused except to `/api/tx`, `/api/view` and `/api/try` (v0.33, for wallet files), request bodies up to 256 KiB. Mempool checks of contract transactions do not
+cross-site POSTs refused except to `/api/tx`, `/api/view` and `/api/try` (v0.33, for wallet files), request bodies up to 256 KiB. Lists hold at most 100 entries, and a filtered page looks at 100 transactions at most (v0.36). Mempool checks of contract transactions do not
 run the contract (`apply_tx_envelope`): validity does not depend on what the contract does. A leader
 leaves a contract transaction that does not fit the block's gas or byte budget, and that sender's later
 transactions, for the next block. Read-only calls (`view_call`, `POST /api/view`, P2P `View`) run with

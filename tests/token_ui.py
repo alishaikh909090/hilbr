@@ -65,7 +65,7 @@ with sync_playwright() as pw:
         def go(u): q.goto(A+"/#/faucet"); q.goto(A+"/#/"+u); q.wait_for_timeout(900); assert q.evaluate("document.documentElement.scrollWidth<=innerWidth"),(u,w); return q.inner_text("body")+" "+q.evaluate("document.getElementById('page').textContent") # rows further down are not laid out yet
         t=go("tx/"+mine["tx"]); assert "Token payment" in t and q.inner_text(".flow .mid b")=="12.5" and "RUPI" in q.inner_text(".flow .mid") and q.locator(f".flow .end a[href='#/address/{to}']").count()==1,t; shot("tx")
         t=go("address/"+RUPI); f=t.replace("\n"," "); gone=[x for x in ("Digital Rupi","1,000,007.27 RUPI","newly made","destroyed","Who can make more") if x not in f]; assert not gone,(w,gone,t); shot("token")
-        t=go("address/"+me); assert "487.75" in t and "Tokens in and out" in t and "−12.5 RUPI" in t and "+500.25 RUPI" in t,t; shot("holder")
+        t=go("address/"+me); assert "487.75" in t and "Tokens in and out" in t and not q.locator("#panel-tokens").is_visible(),t; q.click("#tab-tokens"); t=q.evaluate("document.getElementById('panel-tokens').textContent"); assert q.locator("#panel-tokens").is_visible() and not q.locator("#panel-txs").is_visible() and "−12.5 RUPI" in t and "+500.25 RUPI" in t,t; shot("holder")
         t=go("address/"+EVIL); assert "<img" in t and q.evaluate("window.BAD") is None
         q.close()
     sup=int(api("token/"+RUPI)["token"]["supply"]); assert sup==100_000_000+777-50

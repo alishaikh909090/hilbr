@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     f[1].fill(f"{1000*C:,}"); x.click(meth("quote")+" button"); want=n1(view(POOL,"quote",u(0,1000*C))); until(x,f"document.querySelector('{meth('quote')} .answer').textContent.includes('{want:,}')"); shot(x,"explorer-pool")
     f[0].fill("7"); x.click(meth("quote")+" button"); until(x,f"document.querySelector('{meth('quote')} .answer').textContent.includes('the side must be 0 or 1')")
     # a contract without a description is asked as before; one with HTML in it shows the letters
-    x.goto(A+"/#/address/"+T("qtk")); x.wait_for_selector("#cv-m"); assert "What it can do" not in x.inner_text("#main")
+    x.goto(A+"/#/address/"+T("qtk")+"?tab=contract"); x.wait_for_selector("#cv-m"); assert "What it can do" not in x.inner_text("#main")
     x.fill("#cv-m","name"); x.click("#cv button"); until(x,"document.getElementById('cv-out').textContent.includes('QTK')") # reached inside the explorer: until v0.27.0 this form did nothing
     x.goto(A+"/#/address/"+LIAR); x.wait_for_selector(meth("count")); t=x.inner_text("#main"); assert t.count(EVIL)>=3 and "which nobody has checked" in t and "Unknown to this node" in t and "othing there" not in t,t[:800]
     x.click(meth("count")+" summary"); until(x,f"document.querySelector('{meth('count')} .answer').textContent.includes('N')"); assert not x.evaluate("window.BAD||0") and not x.query_selector("img")

@@ -299,6 +299,8 @@ enum Asked {
     Api(ApiReq, Sender<ApiReply>),
     /// movements of tokens, of an address or of one token
     Moves(Box<ViewSnapshot>, Address, bool, Sender<ApiReply>),
+    /// the list of tokens, or of the richest addresses
+    List(Box<ViewSnapshot>, bool, Sender<ApiReply>),
     /// old blocks for a peer from this height on
     Sync(u64, Outbox),
 }
@@ -324,6 +326,13 @@ fn start_readers() -> SyncSender<(Reads, Asked)> {
                     }
                     Asked::Moves(s, of, by_token, to) => {
                         let _ = to.send(r.token_moves(&s, &of, by_token));
+                    }
+                    Asked::List(s, tokens, to) => {
+                        let _ = to.send(if tokens {
+                            r.all_tokens(&s)
+                        } else {
+                            r.richest(&s)
+                        });
                     }
                     Asked::Sync(from, to) => match sync_reply(&r.blocks, from) {
                         // a peer that is too slow for this is dropped at the next message
@@ -2673,6 +2682,7 @@ impl Node {
             | ApiReq::Block(_)
             | ApiReq::AccountTxs(_)
             | ApiReq::Sent(_)
+            | ApiReq::Page(_)
             | ApiReq::RecentTxs { .. } => true,
             _ => false,
         }
@@ -2685,7 +2695,7 @@ impl Node {
         };
         if let Err(TrySendError::Full((_, what))) = self.reads.try_send((r, what)) {
             match what {
-                Asked::Api(_, to) | Asked::Moves(.., to) => {
+                Asked::Api(_, to) | Asked::Moves(.., to) | Asked::List(.., to) => {
                     let _ = to.send(crate::api::err(503, "node busy: try again"));
                 }
                 // whoever still needs them asks again
@@ -2805,6 +2815,17 @@ impl Node {
             } if self.store.role.indexes() => {
                 let s = ViewSnapshot::of(&self.chain.state, self.chain.height());
                 self.read(Asked::Moves(Box::new(s), of, by_token, reply));
+            }
+            Ev::Api {
+                req: req @ (ApiReq::AllTokens | ApiReq::Richest),
+                reply,
+            } if self.store.role.indexes() => {
+                let s = ViewSnapshot::of(&self.chain.state, self.chain.height());
+                self.read(Asked::List(
+                    Box::new(s),
+                    matches!(req, ApiReq::AllTokens),
+                    reply,
+                ));
             }
             Ev::Api { req, reply } if self.is_read(&req) => self.read(Asked::Api(req, reply)),
             Ev::Api {
@@ -3174,6 +3195,23 @@ impl Node {
                 }
                 None => err(404, "no transaction with that id"),
             },
+            ApiReq::Pending { limit } => {
+                let l = self.mempool.newest(limit.clamp(1, API_LIST_MAX));
+                let row = |(t, waited): (&Tx, Duration)| {
+                    let mut v = tx_json(t);
+                    v["pending"] = serde_json::json!(true);
+                    v["waited_ms"] = serde_json::json!(waited.as_millis() as u64);
+                    v
+                };
+                ok_json(serde_json::json!({
+                    "total": self.mempool.len(),
+                    "transactions": l.into_iter().map(row).collect::<Vec<_>>(),
+                }))
+            }
+            ApiReq::AllTokens | ApiReq::Richest => err(
+                404,
+                "lists are not enabled on this node (--role validator); ask an RPC node",
+            ),
             ApiReq::Search(q) => {
                 if q.len() == 64
                     && hex::decode(&q).is_ok()
@@ -3347,6 +3385,7 @@ impl Node {
             | ApiReq::Block(_)
             | ApiReq::AccountTxs(_)
             | ApiReq::Sent(_)
+            | ApiReq::Page(_)
             | ApiReq::RecentTxs { .. } => err(503, "answered by other threads"),
             ApiReq::Tx(tx) => match self.admit_tx(tx, None) {
                 Ok(m) => ok_json(serde_json::json!({"ok": true, "message": m})),
