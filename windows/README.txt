@@ -12,6 +12,8 @@ update.bat         build qchain.exe from the repository (or qchain-v0.35.0.tar.g
                    (logs\update.log). Keeps the chain; converts pubnet\ to the newer storage layout once and keeps
                    the old files in node-*\legacy-v0.20\. Stop the testnet first, start it again after.
 gas-benchmark.bat  how fast contracts run on this laptop (logs\gas-benchmark.log)
+update-and-start.bat  update.bat, testnet-up.bat and new-rules.bat, one after the other
+new-rules.bat      a test chain of the new rules (protocol 6, a draft) on this laptop alone, in newrules\: http://127.0.0.1:8740
 new-chain.bat      start a fresh contracts chain and deploy the demo contracts (logs\contracts.txt)
 testnet-up.bat     start (or restart) the PERSISTENT testnet in pubnet\: 4 validators on ports
                    9100-9103, explorer + wallet + faucet on port 8080. Keys are encrypted; the
