@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The wallet page from first visit to payment, in headless Chrome: 24 words, passwords, faucet, a payment that is declined and one
 that is signed, too many coins, a delegation, the QR code read back, copying, showing the words, locking by hand and by
-itself, bringing the wallet back from its words, a phone's width. Checked against the node's API where the chain changes.
+itself, bringing the wallet back from its words, a phone's width, names for addresses, an address that looks like a known one, a link that asks for a payment, what waits, filters and older
+payments (for these DIR, NODE and B, as `tests/web_net.sh` gives them). Checked against the node's API where the chain changes.
 usage: API=http://127.0.0.1:8080 [SHOTS=<folder>] python3 tests/wallet_ui.py
 needs a running node with --faucet that has not paid this IP lately; python playwright, opencv, zxing-cpp, google-chrome."""
-import json,math,os,time,urllib.request
+import json,math,os,re,subprocess,time,urllib.request
 from playwright.sync_api import sync_playwright
 A=os.environ.get("API","http://127.0.0.1:8080"); S=os.environ.get("SHOTS"); api=lambda p: json.load(urllib.request.urlopen(A+"/api/"+p))
 def waitf(p,js,timeout=30000):
@@ -48,7 +49,7 @@ with sync_playwright() as pw:
     if u:  # on a busy network of protocol 3 the 20 blocks can be over already
         x=c.new_page(); x.goto(p.url.split("/wallet")[0]+"/#/address/"+me); waitf(x,"document.body.innerText.includes('On their way back')"); t=x.inner_text("body"); assert (time.strftime("%Y",time.gmtime(u[0]["release_ms"]/1000)) in t.split("free on")[1][:20] and abs(u[0]["release_ms"]/1000-time.time()-7*86400)<120) if "release_ms" in u[0] else "free at block" in t; S and x.screenshot(path=f"{S}/w-back.png"); x.close()
     print("taken back, free after",wait)
-    p.focus("#tab-deleg"); p.keyboard.press("ArrowLeft"); assert p.evaluate("document.activeElement.id")=="tab-shared" and p.url.endswith("#shared"); [p.keyboard.press("ArrowLeft") for _ in range(3)]; assert p.evaluate("document.activeElement.id")=="tab-receive" and p.url.endswith("#receive"); p.wait_for_timeout(200); s("receive")
+    p.focus("#tab-deleg"); p.keyboard.press("ArrowLeft"); assert p.evaluate("document.activeElement.id")=="tab-swap" and p.url.endswith("#swap"); p.keyboard.press("End"); assert p.evaluate("document.activeElement.id")=="tab-safety"; p.focus("#tab-swap"); p.keyboard.press("ArrowLeft"); assert p.evaluate("document.activeElement.id")=="tab-receive" and p.url.endswith("#receive"); p.wait_for_timeout(200); s("receive")
     import cv2, numpy as np, zxingcpp  # not OpenCV's own reader: it finds nothing in about 5% of good codes
     im=cv2.resize(cv2.imdecode(np.frombuffer(p.locator("#qr svg").screenshot(),np.uint8),1),None,fx=3,fy=3,interpolation=cv2.INTER_NEAREST); t=[r.text for r in zxingcpp.read_barcodes(im)]; assert t==[p.inner_text('#addr')] and t[0].lower()==me, t; print("QR code reads back as the address")
     p.click("#addr-copy button"); assert p.evaluate("navigator.clipboard.readText()")==t[0]
@@ -64,6 +65,38 @@ with sync_playwright() as pw:
     p.evaluate("lastUse-=16*60*1000"); p.wait_for_selector("#v-unlock:not(.hide)",timeout=9000); print("locks itself")
     p.on("dialog",lambda d:None); p.click("summary"); p.click("#b-forget"); p.wait_for_selector("#v-welcome:not(.hide)")
     p.click("#b-import"); p.fill("#imp"," ".join(words).upper()); p.fill("#ipw1","another pass"); p.click("#b-doimport"); p.wait_for_selector("#v-main:not(.hide)",timeout=60000); assert p.evaluate("keys.address")==me; print("words bring it back")
+    # a name for an address: in the list, before signing, in the past; kept in this browser, and gone when it is forgotten
+    v2="ab"*32; T=lambda i: p.inner_text(i); p.fill("#s-to",v2); waitf(p,"!!document.getElementById('b-namer')"); p.click("#b-namer"); p.keyboard.type("Bilal <b>x</b>"); p.keyboard.press("Enter")
+    waitf(p,"document.getElementById('s-who').textContent.includes('Bilal <b>x</b>')"); assert p.evaluate("document.activeElement.id")=="s-amt"; waitf(p,"document.getElementById('hist').textContent.includes('to Bilal <b>x</b>') && document.getElementById('s-known').textContent.includes('Bilal <b>x</b>')")
+    p.fill("#s-amt","2"); p.click("#b-send"); p.wait_for_selector("#cf[open]"); t=T("#cf-rows"); assert "Bilal <b>x</b>" in t and v2 in t; s("named"); p.click("#cf button[value=no]"); p.wait_for_selector("#cf",state="hidden")
+    p.fill("#s-to",v); waitf(p,"!!document.getElementById('b-namer')"); p.click("#b-namer"); p.keyboard.type("bilal <B>X</B>"); p.click("#b-name"); assert "already" in T("#s-namehint"); p.fill("#s-name","Node"); p.click("#b-name"); waitf(p,"document.querySelector('#s-book-n').textContent.includes('(2)')")
+    # an address with the ends of a known one: said in red, and again before signing
+    fake=v2[:6]+"cd"*26+v2[-6:]; p.fill("#s-to",fake); waitf(p,"document.getElementById('s-who').className.includes('alike')"); assert "not the address of Bilal" in T("#s-who"); s("alike"); p.click("#b-send"); p.wait_for_selector("#cf[open]"); t=T("#cf-warn"); assert "not the address of Bilal" in t and "Nobody has used" in t,t; p.click("#cf button[value=no]"); p.wait_for_selector("#cf",state="hidden")
+    fake=me[:4]+"cd"*28+me[-4:]; p.fill("#s-to",fake); waitf(p,"document.getElementById('s-who').textContent.includes('not your own address')"); p.fill("#s-to",v2); waitf(p,"document.getElementById('s-who').textContent.includes('Bilal')"); assert "alike" not in p.get_attribute("#s-who","class")
+    p.click("#s-book-n"); p.locator("[data-unname]").nth(1).click(); waitf(p,"document.querySelector('#s-book-n').textContent.includes('(1)')"); p.click("[data-pay]"); assert p.input_value("#s-to")==v2 and p.evaluate("localStorage.getItem('qchain.people')")==json.dumps({v2:"Bilal <b>x</b>"},separators=(",",":")); print("names, and an address that only looks like a known one")
+    p.click("#b-half"); assert abs(float(p.input_value("#s-amt").replace(",",""))*coin-api("account/"+me)["balance"]/2)<2; p.fill("#s-amt","")
+    # a link that asks for coins: fills in, says so, sends nothing; one with a typing mistake is refused
+    p.click("#tab-receive"); p.fill("#r-amt","1250"); assert p.input_value("#r-amt")=="1,250"; p.click("#b-ask"); waitf(p,"document.getElementById('r-hint').textContent.startsWith('Copied')"); s("ask"); url=p.evaluate("navigator.clipboard.readText()"); m=re.fullmatch(re.escape(A)+r"/wallet#pay-([0-9a-fA-F]{64})-1250",url); assert m and m[1].lower()==me,url
+    n=api("account/"+me)["nonce"]; link=url.replace(m[1],v2)+".5"; p.evaluate("l=>{location.hash=l}","#"+link.split("#")[1]); waitf(p,"document.getElementById('m-act').textContent.includes('asks for 1,250.5 coins')"); assert p.input_value("#s-to")==v2 and p.input_value("#s-amt")=="1,250.5" and p.locator("#t-send").is_visible(); s("asked")
+    p.fill("#s-amt",""); p.fill("#s-to",url); waitf(p,f"document.getElementById('s-to').value.toLowerCase()==='{me}'"); assert p.input_value("#s-amt")=="1,250"
+    c1=next(x for x in m[1] if x.isalpha()); p.fill("#s-to",url.replace(m[1],m[1].replace(c1,c1.swapcase(),1))); waitf(p,"document.getElementById('m-act').className.includes('bad')"); assert "mistake" in T("#m-act") and p.input_value("#s-amt")==""; assert api("account/"+me)["nonce"]==n
+    q=c.new_page(); q.goto(link); q.fill("#upw","another pass"); q.keyboard.press("Enter"); waitf(q,"document.getElementById('m-act').textContent.includes('asks for 1,250.5 coins')"); assert q.input_value("#s-to")==v2; q.close(); p.fill("#s-to",""); print("a link that asks for a payment")
+    # what waits stands first
+    row={"id":"ef"*32,"from":v,"kind":{"type":"transfer","to":me,"amount":7*coin},"fee":low,"nonce":0,"sig_bytes":3309,"pending":True}; p.route("**/api/pending*",lambda r: r.fulfill(json={"total":1,"transactions":[row]}))
+    waitf(p,"document.querySelector('#hist .waits')?.textContent.includes('Arriving')"); assert T("#hist").startswith("Waiting for a block") and "+7" in T("#hist .waits"); s("waits"); p.click("[data-way=out]"); waitf(p,"document.querySelector('#hist .amt') && ![...document.querySelectorAll('#hist .amt')].some(x=>x.textContent.startsWith('+'))"); assert not p.locator("#hist .waits").count()
+    p.click("[data-way='in']"); waitf(p,"document.querySelector('#hist .amt.in') && [...document.querySelectorAll('#hist .amt')].every(x=>x.textContent.startsWith('+'))"); p.unroute("**/api/pending*"); p.click("[data-way='']"); waitf(p,"!document.querySelector('.waits')")
+    B,D,N=(os.environ.get(k) for k in ("B","DIR","NODE"))
+    if B and D and N:
+        pays=lambda k: [subprocess.run([B,"send","--dir",D,"--node",N,"--from","bob","--to",me,"--amount",str(i)],check=True,capture_output=True) for i in k]
+        pays([41]); waitf(p,"document.getElementById('m-top').textContent.includes('You received 41 coins')"); s("came"); pays(range(1,31)); p.wait_for_timeout(5000)
+        want=[]; at=""  # every page of the node
+        while True:
+            r=api(f"account/{me}/transactions?limit=100{at}"); want+=[t["id"] for t in r["transactions"]]; at="&before="+str(r["next"])
+            if not r["next"]: break
+        got="[...document.querySelectorAll('#hist a')].map(a=>a.href.split('/').pop())"
+        while p.locator("#older").is_visible(): k=len(p.evaluate(got)); p.click("#b-older"); waitf(p,f"{got}.length>{k}")
+        assert p.evaluate(got)==want,(len(p.evaluate(got)),len(want)); pays([43]); waitf(p,"[...document.querySelectorAll('#hist .amt')].some(x=>x.textContent==='+43')"); l=p.evaluate(got); assert l[1:]==want,(len(l),len(want),l[:4],want[:4],T('#hist')[:300]); print("older payments:",len(want),"none missing, none twice")
+    else: print("older payments: NOT TESTED, no DIR, NODE and B")
     p.click("#theme"); p.wait_for_timeout(1500); s("dark"); p.set_viewport_size({"width":390,"height":844}); p.wait_for_timeout(300); s("m"); assert p.evaluate("document.documentElement.scrollWidth")==390; p.click("#theme"); p.evaluate("scrollTo(0,400)"); p.wait_for_timeout(200); s("m2")
     bad=[e for e in errs if "Failed to load resource" not in e]  # refusals tested above are 400s and 404s
     assert not bad, bad

@@ -1,5 +1,17 @@
 # Release notes
 
+## v0.37.0 — a wallet with names, links that ask for a payment, and a warning about look-alike addresses (no rule changed)
+
+Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only the wallet.
+
+- **Names for addresses.** Give an address a name, and it stands in the list of those you paid, in what you sign and in the past, there always next to the whole address. Two addresses cannot have one name. Names stay in this browser and are never sent; anyone who can open the browser can read them, also while the wallet is locked.
+- **Look-alike addresses.** Thieves make addresses that begin and end like one you know. If the first four and the last four characters are the same as those of an address you named, paid or own, and the rest is not, the wallet says so in red and again before you sign. It cannot know an address you never used.
+- **A link that asks for a payment**, under Receive: whoever opens it, or pastes it into the field for the address, finds address and amount filled in. It never sends anything by itself, says where the values came from, and refuses an address with a typing mistake.
+- **The past** shows what waits for a block, can be limited to in or out, and goes back to the first payment, 25 at a time; up to now it ended after 25. When somebody pays, the wallet says who and how much.
+- **Send, Receive, Swap and Earn come first**, with signs; on a phone the other five are behind one button, not outside the screen.
+- With a node before v0.36.0 the past still has only the latest payments, and what waits is not shown.
+- **Checks:** all page tests in a browser on networks of protocol 6 (wallet, tokens, swaps and collections, shared wallets, contracts, the wallet as a file), wallet and explorer also on protocol 3, the contract test of the wallet, 370 unit tests. New in them: a name written as HTML, a look-alike address, payment links whole and with a mistake, and the past compared with the node, none missing and none twice. The other checks of `tests/run-all.sh` were not run again; nothing they test has changed.
+
 ## v0.36.0 — an explorer with everything in it (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only what a node answers over HTTP, and the explorer.

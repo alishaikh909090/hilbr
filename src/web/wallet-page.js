@@ -24,8 +24,8 @@ function route() {
   show('main');
 }
 function lock() {
-  seed = keys = acct = shownBal = null; clearInterval(timer); cancelAnimationFrame(balRun); $('bal').textContent = '…'; people = ''; $('s-known').innerHTML = '';
-  for (const i of ['s-to', 's-amt', 'd-amt']) $(i).value = '';
+  seed = keys = acct = shownBal = null; clearInterval(timer); cancelAnimationFrame(balRun); $('bal').textContent = '…'; people = ''; $('s-known').innerHTML = ''; past = {rows: [], next: null, way: ''}; met = null; namer(false); drawPeople(); for (const b of $('hist-way').children) b.setAttribute('aria-pressed', !b.dataset.way); $('older').classList.add('hide');
+  for (const i of ['s-to', 's-amt', 'd-amt', 'r-amt', 's-name']) $(i).value = '';
   $('s-who').textContent = '';
   tokens = []; moves = []; paid = []; coin = null; drawTokens(); clearGroup(); clearApps(); $('tok-a').value = ''; say('m-tok', '');
   $('phrase').innerHTML = ''; $('phrase').classList.add('hide'); $('hist').innerHTML = ''; say('m-act', ''); say('m-top', '');
@@ -75,9 +75,12 @@ $('b-phrase').onclick = async () => {
 };
 
 /* ---------- tabs ---------- */
-const TABS = ['send', 'receive', 'swap', 'items', 'shared', 'deleg', 'stake', 'contract', 'safety'];
+const TABS = ['send', 'receive', 'swap', 'deleg', 'items', 'shared', 'stake', 'contract', 'safety'];
+const allTabs = (on) => { $('tabs').classList.toggle('all', on); $('tabs-more').setAttribute('aria-expanded', on); $('tabs-more').textContent = on ? 'Show less' : 'More: shared, contracts, safety'; };
+$('tabs-more').onclick = () => allTabs(!$('tabs').classList.contains('all'));
 function tab(t) {
-  document.querySelectorAll('#tabs button').forEach((x) => { const on = x.dataset.t === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; if (on) x.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
+  document.querySelectorAll('#tabs button').forEach((x) => { const on = x.dataset.t === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; });
+  if (TABS.indexOf(t) > 3) allTabs(true);
   history.replaceState(null, '', t === 'send' ? location.pathname : '#' + t); // a link can open a tab
   for (const x of TABS) $('t-' + x).classList.toggle('hide', x !== t);
   if (t !== 'safety') { $('phrase').innerHTML = ''; $('phrase').classList.add('hide'); $('b-phrase').textContent = 'Show my 24 words'; }
@@ -90,7 +93,7 @@ document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => tab
 $('tabs').onkeydown = (e) => {
   const i = TABS.indexOf(e.target.dataset.t), to = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: -1}[e.key];
   if (i < 0 || to === undefined) return;
-  e.preventDefault(); const t = TABS.at(to % TABS.length); tab(t); $('tab-' + t).focus();
+  e.preventDefault(); const t = TABS.at(to % TABS.length); if (TABS.indexOf(t) > 3) allTabs(true); tab(t); $('tab-' + t).focus();
 };
 /* Enter in a field does what the main button beside it does */
 document.addEventListener('keydown', (e) => {
@@ -116,7 +119,7 @@ function review(title, rows, warn, yes) {
   const d = $('cf'); d.returnValue = 'no'; d.showModal(); $('cf-yes').focus();
   return new Promise((ok) => { d.onclose = () => ok(d.returnValue === 'yes'); });
 }
-const party = (a, sq) => `<span class="to-line" style="justify-content:flex-end;color:inherit;font-size:16px">${mark(a, 24, sq)}<span class="mono break">${esc(a)}</span></span>`;
+const party = (a, sq) => `<span class="to-line" style="justify-content:flex-end;color:inherit;font-size:16px">${mark(a, 24, sq)}<span>${called(a) ? `<b>${esc(called(a))}</b><br>` : ''}<span class="mono break">${esc(a)}</span></span></span>`;
 /** The node tries the call on a copy of its state: how much gas to buy (a quarter more than it used, since others may be first), and why it would fail.
     Null if it does not answer: then the usual amount is bought. */
 async function trial(k) {
@@ -179,14 +182,77 @@ async function settle(t, done) {
 const act2 = (f) => async (ev) => { try { await f(ev); } catch (e) { say('m-act', sentence(e.message), 'bad'); if (e.field) $(e.field).focus(); } };
 const act = (f) => async () => { try { await f(); } catch (e) { say('m-act', sentence(e.message), 'bad'); if (e.field) $(e.field).focus(); } };
 
+/* ---------- names for addresses: kept in this browser, never sent ---------- */
+const book = () => { try { const b = JSON.parse(store.get('qchain.people')); return b && typeof b === 'object' ? Object.fromEntries(Object.entries(b).filter(([a, n]) => isAddr(a) && typeof n === 'string')) : {}; } catch { return {}; } };
+const called = (a) => book()[a] || shared()[a] || '';
+/** Its name, or the beginning and the end of the address. */
+const label = (a, x, y) => called(a) ? `<b>${esc(called(a))}</b>` : `<span class="mono">${esc(short(a, x, y))}</span>`;
+let friends = []; // addresses this wallet paid before
+/** Another address one knows that looks the same at both ends. Thieves make such addresses and hope that one compares only the ends. */
+const alike = (a) => [...new Set([...Object.keys(book()), ...friends, ...Object.keys(shared()), keys.address])].find((b) => b !== a && b.slice(0, 4) === a.slice(0, 4) && b.slice(-4) === a.slice(-4));
+const alikeText = (a) => { const b = alike(a); return b ? `Careful: this is not ${b === keys.address ? 'your own address' : called(b) ? `the address of ${called(b)}` : 'the address you paid before'}. It only begins and ends the same.` : ''; };
+function namer(on) {
+  $('s-namer').classList.toggle('hide', !on); $('s-namehint').textContent = 'Only this browser knows it.';
+  if (on) { $('s-name').value = book()[clean('s-to')] || ''; $('s-name').focus(); }
+}
+function drawPeople() {
+  const l = keys ? Object.entries(book()).sort((a, b) => a[1].localeCompare(b[1])) : [];
+  $('s-book').classList.toggle('hide', !l.length); $('s-book-n').textContent = `Names you gave (${l.length})`;
+  $('s-people').innerHTML = l.map(([a, n]) => `<div>${mark(a, 38)}<div class="grow"><b>${esc(n)}</b><div class="sub mono" title="${esc(a)}">${esc(short(a, 10, 8))}</div></div><span class="btns"><button type="button" class="btn small" data-pay="${esc(a)}">Pay</button><button type="button" class="btn small" data-unname="${esc(a)}" aria-label="Forget the name ${esc(n)}">Forget</button></span></div>`).join('');
+}
+function rename(a, n) {
+  const b = book(); if (n) b[a] = n; else delete b[a];
+  store.set('qchain.people', JSON.stringify(b)); people = ''; drawPeople(); drawPast();
+}
+$('b-name').onclick = () => {
+  const a = clean('s-to'), n = $('s-name').value.replace(/\s+/g, ' ').trim();
+  if (!isAddr(a)) return namer(false);
+  const twin = n && Object.entries(book()).find(([b, m]) => b !== a && m.toLowerCase() === n.toLowerCase());
+  if (twin) { $('s-namehint').textContent = `You call another address ${twin[1]} already: ${short(twin[0], 8, 6)}. Take another name.`; return $('s-name').focus(); }
+  rename(a, n); namer(false); $('s-to').dispatchEvent(new Event('input')); $('s-amt').focus();
+};
+$('s-name').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('b-name').click(); } if (e.key === 'Escape') { namer(false); $('s-to').focus(); } };
+$('s-who').onclick = (e) => { if (e.target.closest('#b-namer')) { e.preventDefault(); namer(true); } };
+const payTo = (a) => { $('s-to').value = a; $('s-to').dispatchEvent(new Event('input')); $('s-amt').focus(); };
+$('s-people').onclick = (e) => {
+  const b = e.target.closest('[data-pay],[data-unname]'); if (!b) return;
+  if (b.dataset.pay) return payTo(b.dataset.pay);
+  rename(b.dataset.unname, ''); if (clean('s-to') === b.dataset.unname) $('s-to').dispatchEvent(new Event('input'));
+};
+
+/* ---------- a link that asks for a payment ---------- */
+const PAY = /#pay-([0-9a-fA-F]{64})(?:-(\d{1,12}(?:\.\d{1,6})?))?$/;
+/** Fills the form in from such a link. It never sends. */
+function fromLink(text) {
+  const m = PAY.exec(text), a = m && Q.readAddress(m[1]);
+  if (!m) return false;
+  tab('send'); pick(''); namer(false);
+  $('s-to').value = m[1]; $('s-amt').value = isAddr(a) && m[2] ? m[2] : ''; commas($('s-amt'));
+  $('s-to').dispatchEvent(new Event('input')); left();
+  say('m-act', isAddr(a) ? `A link filled this in${m[2] ? `: it asks for ${$('s-amt').value} coins` : ''}. Pay only if you know who sent it to you.` : 'The address in this link has a mistake in it. Ask for the link again.', isAddr(a) ? '' : 'bad');
+  return true;
+}
+addEventListener('hashchange', () => { if (keys && acct) fromLink(location.hash); });
+$('b-ask').onclick = async () => {
+  const v = $('r-amt').value.replace(/[, ]/g, ''), n = v ? unitsOf(v) : 0;
+  if (v && !n) { $('r-hint').textContent = 'This is not an amount of coins.'; return $('r-amt').focus(); }
+  const url = `${NODE || location.origin}/wallet#pay-${Q.withCheck(keys.address)}${n ? '-' + money(n).replace(/,/g, '') : ''}`;
+  try { await navigator.clipboard.writeText(url); $('r-hint').textContent = `Copied. The link asks for ${n ? inCoins(n) : 'any amount'}, to be paid to you.`; } catch { $('r-hint').textContent = url; }
+};
+
 let looked = 0;
 $('s-to').oninput = async () => {
-  const a = clean('s-to'), n = ++looked;
-  if (!a) { $('s-who').textContent = ''; return; }
-  if (!isAddr(a)) { $('s-who').textContent = /^[0-9a-f]*$/.test(a) && a.length < 64 ? `${64 - a.length} characters are missing.` : notAddr(a); return; }
-  $('s-who').innerHTML = mark(a, 24) + '<span>Looking it up…</span>';
-  const known = await isKnown(a);
-  if (n === looked) $('s-who').innerHTML = mark(a, 24) + `<span>${a === keys.address ? 'This is your own address.' : shared()[a] ? `Your shared wallet "${esc(shared()[a])}".` : known ? 'This address is in use on the chain.' : 'Nobody has used this address yet. Check it letter by letter.'}</span>`;
+  if (PAY.test($('s-to').value) && fromLink($('s-to').value)) return;
+  if (/^(A link filled|The address in this link)/.test($('m-act').textContent)) say('m-act', ''); // it was about the address before
+  const a = clean('s-to'), n = ++looked, w = $('s-who'); w.classList.remove('alike'); $('s-namer').classList.add('hide');
+  if (!a) { w.textContent = ''; return; }
+  if (!isAddr(a)) { w.textContent = /^[0-9a-f]*$/.test(a) && a.length < 64 ? `${64 - a.length} characters are missing.` : notAddr(a); return; }
+  w.innerHTML = mark(a, 24) + '<span>Looking it up…</span>';
+  const known = await isKnown(a), bad = !called(a) && !friends.includes(a) && a !== keys.address ? alikeText(a) : '';
+  if (n !== looked || !keys) return;
+  w.classList.toggle('alike', !!bad);
+  const name = book()[a], give = a === keys.address || shared()[a] ? '' : ` <button type="button" class="copy" id="b-namer">${name ? 'Change the name' : 'Give it a name'}</button>`;
+  w.innerHTML = mark(a, 24) + `<span>${bad ? esc(bad) : name ? `<b>${esc(name)}</b>` : a === keys.address ? 'This is your own address.' : shared()[a] ? `Your shared wallet "${esc(shared()[a])}".` : known ? 'This address is in use on the chain.' : 'Nobody has used this address yet. Check it letter by letter.'}${give}</span>`;
 };
 async function isKnown(a) {
   if (shared()[a]) return true;
@@ -211,16 +277,19 @@ function commas(i) {
   let at = 0; for (let n = 0; n < before; at++) if (v[at] !== ',') n++;
   i.setSelectionRange(at, at);
 }
-for (const id of ['s-amt', 'd-amt', 'k-amt', 'c-amt']) $(id).addEventListener('input', () => commas($(id)));
+for (const id of ['s-amt', 'd-amt', 'k-amt', 'c-amt', 'r-amt']) $(id).addEventListener('input', () => commas($(id)));
 $('s-amt').addEventListener('input', left);
 $('b-max').onclick = () => { const t = picked(); if (t) { $('s-amt').value = units(t.balance, t.decimals); left(); } else if (acct) { $('s-amt').value = money(Math.max(0, acct.balance - nowFee(MONEY.min_fee))); left(); } };
+$('b-half').onclick = () => { const t = picked(); if (t) $('s-amt').value = units(BigInt(t.balance) / 2n, t.decimals); else if (acct) $('s-amt').value = money(Math.floor(acct.balance / 2)); left(); };
+/** What to say before money goes to this address. */
+const doubts = (to, known, what) => [!called(to) && !friends.includes(to) && alikeText(to), !known && `Nobody has used this address yet. If a letter is wrong, the ${what} are lost for good.`].filter(Boolean).join(' ');
 $('b-send').onclick = act(async () => {
   const to = clean('s-to');
   if (!isAddr(to)) throw wrong('s-to', notAddr(to));
   if (picked()) return sendToken(picked(), to);
   const a = whole('s-amt'), known = await isKnown(to);
   const t = await send({type: 'transfer', to, amount: a}, `Send ${inCoins(a)}?`, [['Amount', money(a), true], ['To', party(to)]],
-    {spends: a, warn: known ? '' : 'Nobody has used this address yet. If a letter is wrong, the coins are lost for good.', yes: 'Send it'});
+    {spends: a, warn: doubts(to, known, 'coins'), yes: 'Send it'});
   if (await settle(t, `You sent ${inCoins(a)}.`)) { $('s-to').value = $('s-amt').value = ''; $('s-who').textContent = ''; left(); }
 });
 /* ---------- tokens (contracts that follow QTS-1) ---------- */
@@ -303,7 +372,7 @@ async function sendToken(t, to) {
   if (to === t.address) throw wrong('s-to', 'This is the address of the token itself. Tokens sent there would be lost.');
   const [known, con] = await Promise.all([isKnown(to), api('/api/contract/' + to).catch(() => null)]);
   const twin = tokens.some((x) => x.address !== t.address && t.symbol && x.symbol === t.symbol);
-  const warn = [shared()[to] ? '' : con ? 'This address is a contract. If it was not made to send tokens on, they are lost for good.' : !known && 'Nobody has used this address yet. If a letter is wrong, the tokens are lost for good.',
+  const warn = [shared()[to] ? '' : con ? 'This address is a contract. If it was not made to send tokens on, they are lost for good.' : doubts(to, known, 'tokens'),
     twin && `You have two tokens called ${t.symbol}. Compare the token contract above with the one you mean.`].filter(Boolean).join(' ');
   const gas = tokenGas(t), fee = gasFee(gas);
   const x = await send({type: 'call', contract: t.address, method: 'transfer', input: Q.encodeArgs(['addr:' + to, 'u64:' + n]), amount: 0, gas}, `Send ${amount}?`,
@@ -466,11 +535,12 @@ $('b-dropadmin').onclick = act(async () => {
 /** The last few addresses this wallet paid, newest first. */
 let people = '';
 function drawKnown(h) {
-  const me = keys.address, l = [...new Set(h.filter((t) => t.from === me && (t.kind.type === 'transfer' || (t.signed && t.ok)) && t.kind.to !== me && t.kind.to !== NOBODY).map((t) => t.kind.to))].slice(0, 4), now = clean('s-to');
-  const html = l.map((a) => `<button type="button" data-to="${esc(a)}" title="${esc(a)}"${a === now ? ' class="on"' : ''}>${mark(a, 30)}${esc(short(a, 6, 4))}</button>`).join('');
+  const me = keys.address, all = [...new Set(h.filter((t) => t.from === me && (t.kind.type === 'transfer' || (t.signed && t.ok)) && t.kind.to !== me && t.kind.to !== NOBODY).map((t) => t.kind.to))], l = all.slice(0, 4), now = clean('s-to');
+  friends = [...new Set([...friends, ...all])];
+  const html = l.map((a) => `<button type="button" data-to="${esc(a)}" title="${esc(a)}"${a === now ? ' class="on"' : ''}>${mark(a, 30)}${label(a, 6, 4)}</button>`).join('');
   if (html !== people) $('s-known').innerHTML = people = html;
 }
-$('s-known').onclick = (e) => { const b = e.target.closest('[data-to]'); if (!b) return; $('s-to').value = b.dataset.to; $('s-to').dispatchEvent(new Event('input')); $('s-amt').focus(); };
+$('s-known').onclick = (e) => { const b = e.target.closest('[data-to]'); if (b) payTo(b.dataset.to); };
 $('s-to').addEventListener('input', () => { people = ''; for (const b of $('s-known').children) b.classList.toggle('on', b.dataset.to === clean('s-to')); });
 /** The balance runs to its new value, so that a change is seen. */
 let shownBal = null, balRun = 0;
@@ -495,36 +565,79 @@ function withTokens(h) {
   return out.length ? [...h.filter((t) => !gone.has(t.id)), ...out].sort((a, b) => b.height - a.height) : h;
 }
 /** Coins a contract paid to this wallet: out of a shared wallet, a time lock. */
-const paidRow = (t) => `<div>${mark(t.from, 38, true)}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">Received</a><div class="sub">from ${shared()[t.from] ? esc(shared()[t.from]) : `the contract <span class="mono">${esc(short(t.from))}</span>`}</div></div><div><div class="amt in">+${money(t.coins.amount)}</div><div class="sub" style="text-align:right">${esc(ago(t.time))}</div></div></div>`;
+const paidRow = (t) => `<div>${mark(t.from, 38, true)}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">Received</a><div class="sub">from ${called(t.from) ? label(t.from) : `the contract ${label(t.from)}`}</div></div><div><div class="amt in">+${money(t.coins.amount)}</div><div class="sub" style="text-align:right">${esc(ago(t.time))}</div></div></div>`;
 function tokenRow(t) {
   const me = keys.address, {from, to, amount} = t.move, out = from === me, self = out && to === me, other = out ? to : from, none = other === NOBODY;
   const title = self ? 'To yourself' : out ? (none ? 'Destroyed' : 'Sent') : none ? 'Newly made for you' : 'Received';
-  return `<div>${mark(none || self ? t.move.token : other, 38, none)}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">${esc(title)}</a><div class="sub">${none || self ? `block ${fmt(t.height)}` : `${out ? 'to' : 'from'} <span class="mono">${esc(short(other))}</span>`}</div></div><div><div class="amt${out ? '' : ' in'}">${self ? '' : out ? '−' : '+'}${units(amount, t.token.decimals)} ${esc(tokenName(t.token))}</div><div class="sub" style="text-align:right">${t.ok ? esc(ago(t.time)) : 'a token new to you'}</div></div></div>`;
+  return `<div>${mark(none || self ? t.move.token : other, 38, none)}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">${esc(title)}</a><div class="sub">${none || self ? `block ${fmt(t.height)}` : `${out ? 'to' : 'from'} ${label(other)}`}</div></div><div><div class="amt${out ? '' : ' in'}">${self ? '' : out ? '−' : '+'}${units(amount, t.token.decimals)} ${esc(tokenName(t.token))}</div><div class="sub" style="text-align:right">${t.ok ? esc(ago(t.time)) : 'a token new to you'}</div></div></div>`;
 }
-async function activity() {
-  let h; const me = keys.address;
-  try { h = await api('/api/account/' + me + '/txs'); } catch { $('hist').innerHTML = '<div class="muted">This node does not keep a list of transactions.</div>'; return; }
+/** What is shown of the past: the newest page grows with every payment, older pages are added when somebody asks. */
+let past = {rows: [], next: null, way: ''}, waiting = [], met = null;
+const pageOf = async (me, before, way) => {
+  try { return await api(`/api/account/${me}/transactions?limit=25${way && '&way=' + way}${before ? '&before=' + before : ''}`); }
+  catch (e) { // a node before 0.36 has only the latest
+    const l = await api('/api/account/' + me + '/txs');
+    return {transactions: before ? [] : l.filter((t) => !way || (t.from === me) === (way === 'out')), next: null};
+  }
+};
+async function activity(older) {
+  const me = keys.address, way = past.way, was = past;
+  try {
+    const [p, w] = await Promise.all([pageOf(me, older && past.next, way), older ? null : api('/api/pending?limit=100').catch(() => null)]);
+    if (!keys || keys.address !== me || past !== was) return; // locked, or another filter meanwhile
+    if (older) past = {...past, rows: [...past.rows, ...p.transactions], next: p.next};
+    else {
+      waiting = w ? w.transactions.filter((t) => t.from === me || t.kind.to === me) : [];
+      const at = new Set(p.transactions.map((t) => t.id)), joins = past.rows.some((t) => at.has(t.id));
+      past = joins ? {...past, rows: [...p.transactions, ...past.rows.filter((t) => !at.has(t.id))]} : {...past, rows: p.transactions, next: p.next};
+    }
+  } catch { $('hist').innerHTML = '<div class="muted">This node does not keep a list of transactions.</div>'; return; }
+  if (!older && way !== 'out') arrivals();
+  drawPast();
+}
+/** Says so when somebody has paid, whatever else one is doing. */
+function arrivals() {
+  const me = keys.address, l = withTokens(past.rows).filter((t) => t.coins || (t.move ? t.ok && t.move.to === me && t.move.from !== me : t.kind.type === 'transfer' && t.from !== me));
+  if (met) for (const t of l.filter((t) => !met.has(t.id)).slice(0, 1)) {
+    const text = `You received ${t.coins ? inCoins(t.coins.amount) : t.move ? `${units(t.move.amount, t.token.decimals)} ${tokenName(t.token)}` : inCoins(t.kind.amount)}${t.from === NOBODY ? '' : ` from ${called(t.from) || short(t.from)}`}.`;
+    say('m-top', text, 'ok'); setTimeout(() => { if ($('m-top').textContent === text) say('m-top', ''); }, 12000);
+  }
+  met = new Set([...(met || []), ...l.map((t) => t.id)]);
+}
+const STATE = {wait: '<span class="tag wait">Waiting</span>', bad: '<span class="tag bad">Failed</span>'};
+function drawPast() {
   if (!keys) return;
-  h = withTokens(h);
-  drawKnown(h);
+  const me = keys.address, {rows, next, way} = past, end = next && rows.length ? rows.at(-1).height : 0, has = new Set(rows.map((t) => t.id));
+  const isIn = (t) => t.coins ? true : t.move ? t.move.to === me && t.move.from !== me : t.from !== me;
+  const h = withTokens(rows).filter((t) => t.height >= end && (!way || isIn(t) === (way === 'in')));
+  drawKnown(withTokens(rows)); if (Object.keys(book()).length && !$('s-people').innerHTML) drawPeople();
+  const wait = waiting.filter((t) => !has.has(t.id) && (!way || (t.from !== me) === (way === 'in'))).map((t) => ({...t, pending: true}));
   let day = '';
-  $('hist').innerHTML = h.length ? h.slice(0, 25).map((t) => {
-    if (t.coins) { const d = dayOf(t.time), top = d !== day ? `<div class="day">${esc(d)}</div>` : ''; day = d; return top + paidRow(t); }
-    if (t.move) { const d = dayOf(t.time), top = d !== day ? `<div class="day">${esc(d)}</div>` : ''; day = d; return top + tokenRow(t); }
-    const d = dayOf(t.time), top = d !== day ? `<div class="day">${esc(d)}</div>` : ''; day = d;
+  const html = [...wait, ...h].map((t) => {
+    const d = t.pending ? 'Waiting for a block' : dayOf(t.time), top = d !== day ? `<div class="day">${esc(d)}</div>` : ''; day = d;
+    if (t.coins) return top + paidRow(t);
+    if (t.move) return top + tokenRow(t);
     const k = t.kind, to = k.to || k.validator, from = t.from === me, self = from && to === me, pay = k.type === 'transfer';
-    const other = from ? to : t.from, title = pay ? (self ? 'To yourself' : from ? 'Sent' : 'Received') : k.type === 'call' ? (shared()[k.to] ? `${SHARED_WHAT[k.method] || 'Called ' + k.method}: ${shared()[k.to]}` : callName(k)) : WHAT[k.type] || k.type;
+    const other = from ? to : t.from, title = pay ? (self ? 'To yourself' : from ? (t.pending ? 'Sending' : 'Sent') : t.pending ? 'Arriving' : 'Received') : k.type === 'call' ? (shared()[k.to] ? `${SHARED_WHAT[k.method] || 'Called ' + k.method}: ${shared()[k.to]}` : callName(k)) : WHAT[k.type] || k.type;
     const amt = k.amount && k.type !== 'set_commission' ? (pay && !self ? (from ? '−' : '+') : '') + money(k.amount) : '';
-    return `${top}<div>${mark(other || me, 38, ['call', 'deploy', 'upgrade', 'set_admin'].includes(k.type))}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">${esc(title)}</a><div class="sub">${other && !self ? `${from ? 'to' : 'from'} <span class="mono">${esc(short(other))}</span>` : `block ${fmt(t.height)}`}</div></div><div><div class="amt${pay && !from ? ' in' : ''}">${amt}</div><div class="sub" style="text-align:right">${esc(ago(t.time))}</div></div></div>`;
-  }).join('') : '<div class="muted">Nothing yet. Your payments will be listed here.</div>';
+    return `${top}<div${t.pending ? ' class="waits"' : ''}>${mark(other || me, 38, ['call', 'deploy', 'upgrade', 'set_admin'].includes(k.type))}<div class="grow"><a${FILE && ' target="_blank" rel="noreferrer"'} href="${NODE}/#/tx/${esc(t.id)}">${esc(title)}</a><div class="sub">${other && !self ? `${from ? 'to' : 'from'} ${label(other)}` : t.pending ? '' : `block ${fmt(t.height)}`}</div></div><div><div class="amt${pay && !from ? ' in' : ''}">${amt}</div><div class="sub" style="text-align:right">${t.pending ? STATE.wait : t.ok === false ? STATE.bad : esc(ago(t.time))}</div></div></div>`;
+  }).join('');
+  $('hist').innerHTML = html || `<div class="muted">${way ? (way === 'in' ? 'Nobody has paid you yet.' : 'You have not sent anything yet.') : 'Nothing yet. Your payments will be listed here.'}</div>`;
+  $('older').classList.toggle('hide', !next);
 }
+$('b-older').onclick = async () => { const b = $('b-older'); b.disabled = true; try { await activity(true); } finally { b.disabled = false; } };
+$('hist-way').onclick = (e) => {
+  const b = e.target.closest('[data-way]'); if (!b || !keys) return;
+  for (const x of $('hist-way').children) x.setAttribute('aria-pressed', x === b);
+  past = {rows: [], next: null, way: b.dataset.way}; activity();
+};
 async function refresh(strict) {
   if (!keys) return;
   try {
     const a = await api('/api/account/' + keys.address);
     if (!keys) return;
     acct = a; MONEY.price = a.price || 1000;
-    drawBal(a.balance);
+    drawBal(a.balance); $('b-faucet').classList.toggle('quiet', a.balance > 0); // who has coins needs no big button for more
     const given = sum(a.delegations), back = sum(a.unbonding), earned = a.delegations.reduce((x, d) => x + (d.unclaimed_rewards || 0), 0);
     drawMine();
     $('locked').innerHTML = [a.stake && `${money(a.stake)} staked`, given && `${money(given)} delegated`, earned && `${money(earned)} to collect`, back && `${money(back)} on their way back`, a.pending && plural(a.pending, 'transaction') + ' waiting'].filter(Boolean).map((x) => `<div>${x}</div>`).join('');
@@ -607,6 +720,7 @@ $('field').innerHTML = mark(a, 290);
   $('addr-short').textContent = short(a, 8, 6); $('me-copy').innerHTML = copyBtn(shown, 'Copy address');
   $('addr').textContent = shown; $('addr-copy').innerHTML = `<button type="button" class="btn" data-copy="${shown}">Copy address</button>`; $('qr').innerHTML = qrSvg(shown); const pk = toHex(keys.publicKey); $('pk').textContent = pk; $('pk-copy').innerHTML = `<button type="button" class="btn" data-copy="${pk}">Copy public key</button>`;
   $('more').dataset.at = '/#/address/' + a; setNode(NODE); say('m-top', '');
+  const asked = PAY.test(location.hash) && location.hash;
   const link = /^#shared-([0-9a-f]{64})$/.exec(location.hash);
   const app = /^#(pool|items)-([0-9a-f]{64})$/.exec(location.hash);
   const con = /^#contract-([0-9a-f]{64})(?:-([a-z0-9_]+))?$/.exec(location.hash);
@@ -617,8 +731,10 @@ $('field').innerHTML = mark(a, 290);
   const s = first || await api('/api/status');
   chainId = s.chain_id; setMoney(s); $('k-wait').textContent = MONEY.unbonding;
   $('b-faucet').classList.toggle('hide', !s.faucet); if (s.faucet) $('b-faucet').textContent = `Get ${money(s.faucet.amount)} free test coins`;
+  drawPeople();
   show('main'); lastUse = Date.now();
   await Promise.all([refresh(), loadVals()]);
+  if (asked) fromLink(asked);
   clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
 }
 

@@ -51,12 +51,28 @@ label.check{display:flex;gap:12px;font-weight:400;align-items:flex-start;cursor:
 .purse .copy{color:var(--band-ink);text-decoration:underline;text-underline-offset:3px}
 .side{display:grid;gap:12px}
 .side .msg:empty{display:none}
-.tabs{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-.tabs button{border:0;background:transparent;color:var(--muted);font:500 16px var(--sans);padding:12px 10px 13px;cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
-@media (hover:hover){.tabs button:hover{color:var(--ink)}}
-/* on a phone some are outside: the row fades where it goes on */
-@media (max-width:860px){.tabs{padding-right:40px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}}
+/* what to do: the four things of every day first */
+.tabs{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px;padding:10px 10px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;color:var(--muted);font:500 14px var(--sans);padding:10px 2px 11px;cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px;display:grid;justify-items:center;gap:6px;border-radius:9px 9px 0 0}
+.tabs button:focus-visible{outline-offset:-3px}
+@media (hover:hover){.tabs button:hover{color:var(--ink);background:var(--sunk)}}
 .tabs button.on{color:var(--ink);border-color:var(--go)}
+.more-tabs{display:none}
+@media (max-width:1080px) and (min-width:901px),(max-width:680px){
+.tabs{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 8px 0}
+.tabs button{font-size:15px;padding:12px 2px 12px}
+.tabs:not(.all) .rest{display:none}
+.more-tabs{display:block;width:100%;border:0;border-bottom:1px solid var(--line);background:var(--sunk);color:var(--muted);font:400 14.5px var(--sans);padding:12px;min-height:44px;cursor:pointer}
+}
+.ask{border-top:1px solid var(--line);padding-top:18px}
+.to-line b{color:var(--ink);font-weight:600}.to-line .copy{margin-left:0}
+.to-line.alike{color:var(--bad)}
+#s-people{margin:0 -24px}#s-people .btns{flex-wrap:nowrap}
+#hist-way{margin:0 24px 10px;width:max-content}
+.list .state{flex:none}.list .waits{background:color-mix(in srgb,var(--wait-bg) 55%,transparent)}
+.older{padding:14px 24px 18px;border-top:1px solid var(--line);text-align:center}
+.quiet{border-color:transparent;background:none;color:var(--link);font-weight:500}
+@media (max-width:560px){#s-people{margin:0 -16px}.purse{min-height:236px}.purse #field{top:62px}}
 .stack{display:grid;gap:18px;padding:22px 24px 4px}
 .stack-in{display:grid;gap:18px}
 .stack p{color:var(--muted);max-width:62ch}
@@ -255,18 +271,22 @@ label.inline{display:flex;align-items:center;gap:10px;font-weight:400;color:var(
 
   <div class="side">
     <div class="panel" id="acts">
-      <div class="tabs" id="tabs" role="tablist" aria-label="What to do"><button type="button" role="tab" id="tab-send" aria-controls="t-send" data-t="send" aria-selected="true" class="on">Send</button><button type="button" role="tab" id="tab-receive" aria-controls="t-receive" data-t="receive" aria-selected="false" tabindex="-1">Receive</button><button type="button" role="tab" id="tab-swap" aria-controls="t-swap" data-t="swap" aria-selected="false" tabindex="-1">Swap</button><button type="button" role="tab" id="tab-items" aria-controls="t-items" data-t="items" aria-selected="false" tabindex="-1">Collections</button><button type="button" role="tab" id="tab-shared" aria-controls="t-shared" data-t="shared" aria-selected="false" tabindex="-1">Shared</button><button type="button" role="tab" id="tab-deleg" aria-controls="t-deleg" data-t="deleg" aria-selected="false" tabindex="-1">Earn</button><button type="button" role="tab" id="tab-stake" aria-controls="t-stake" data-t="stake" aria-selected="false" tabindex="-1">Validator</button><button type="button" role="tab" id="tab-contract" aria-controls="t-contract" data-t="contract" aria-selected="false" tabindex="-1">Contracts</button><button type="button" role="tab" id="tab-safety" aria-controls="t-safety" data-t="safety" aria-selected="false" tabindex="-1">Safety</button></div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="What to do"><button type="button" role="tab" id="tab-send" aria-controls="t-send" data-t="send" aria-selected="true" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>Send</button><button type="button" role="tab" id="tab-receive" aria-controls="t-receive" data-t="receive" aria-selected="false" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>Receive</button><button type="button" role="tab" id="tab-swap" aria-controls="t-swap" data-t="swap" aria-selected="false" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v15m-4-4 4 4 4-4M16 20V5m-4 4 4-4 4 4"/></svg>Swap</button><button type="button" role="tab" id="tab-deleg" aria-controls="t-deleg" data-t="deleg" aria-selected="false" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-6m7 6V9m7 11V4"/></svg>Earn</button><button type="button" role="tab" id="tab-items" aria-controls="t-items" data-t="items" aria-selected="false" class="rest" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zm0 11 5-5 4 4 3-2 4 3"/></svg>Collections</button><button type="button" role="tab" id="tab-shared" aria-controls="t-shared" data-t="shared" aria-selected="false" class="rest" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a3.2 3.2 0 1 0 0-6.400a3.2 3.2 0 0 0 0 6.400zM3 19.500c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500M16 5a3.200 3.200 0 0 1 0 6M17.500 14.300c2.100.700 3.500 2.600 3.500 5.200"/></svg>Shared</button><button type="button" role="tab" id="tab-stake" aria-controls="t-stake" data-t="stake" aria-selected="false" class="rest" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v6H4zm0 8h16v6H4zM7.500 8h.01M7.500 16h.01"/></svg>Validator</button><button type="button" role="tab" id="tab-contract" aria-controls="t-contract" data-t="contract" aria-selected="false" class="rest" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4M13.500 5l-3 14"/></svg>Contracts</button><button type="button" role="tab" id="tab-safety" aria-controls="t-safety" data-t="safety" aria-selected="false" class="rest" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500 5 6v5.500c0 4.300 2.900 7.500 7 9 4.100-1.500 7-4.700 7-9V6z"/></svg>Safety</button></div>
+      <button type="button" class="more-tabs" id="tabs-more" aria-expanded="false" aria-controls="tabs">More: shared, contracts, safety</button>
 
       <div class="stack" id="t-send" role="tabpanel" aria-labelledby="tab-send">
         <div class="known hide" id="s-what" role="group" aria-label="What to send"></div>
         <label>To which address?<input id="s-to" name="s-to" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="64 characters"><span class="to-line" id="s-who"></span></label>
         <div class="known" id="s-known" role="group" aria-label="Addresses you paid before"></div>
-        <label><span id="s-unit">How many coins?</span><span class="field-row"><input id="s-amt" name="s-amt" class="big-in" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" class="btn" id="b-max">All</button></span><span class="hint" id="s-left">The network takes 1 coin for each transaction.</span></label>
+        <div class="namer hide" id="s-namer"><label>What do you call this address?<span class="field-row"><input id="s-name" name="s-name" autocomplete="off" maxlength="30" placeholder="Bilal, rent, shop"><button type="button" class="btn" id="b-name">Keep the name</button></span><span class="hint" id="s-namehint">Only this browser knows it.</span></label></div>
+        <label><span id="s-unit">How many coins?</span><span class="field-row"><input id="s-amt" name="s-amt" class="big-in" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" class="btn" id="b-half">Half</button><button type="button" class="btn" id="b-max">All</button></span><span class="hint" id="s-left">The network takes 1 coin for each transaction.</span></label>
         <div class="btns"><button class="btn go" id="b-send">Check and send</button></div>
+        <details class="hide" id="s-book"><summary id="s-book-n"></summary><div><div class="list" id="s-people"></div></div></details>
       </div>
 
       <div class="stack hide" id="t-receive" role="tabpanel" aria-labelledby="tab-receive">
         <div class="qr"><div id="qr"></div><div class="stack" style="padding:0"><p>Whoever pays you needs this address. It is safe to show to anybody.</p><div class="mono break" id="addr"></div><div class="btns" id="addr-copy"></div></div></div>
+        <div class="ask"><label>Ask for an amount<span class="field-row"><input id="r-amt" name="r-amt" class="big-in" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" class="btn go" id="b-ask" style="white-space:nowrap">Copy link</button></span><span class="hint" id="r-hint">Whoever opens the link finds your address and the amount filled in. Nothing is paid until they check it and sign.</span></label></div>
         <details id="pk-box"><summary>Your public key</summary><div><p>Nobody needs it to pay you: that takes only the address, which is a fingerprint of this key. The network gets the key with your first transaction and checks your signatures with it. It is long, 1,952 bytes, because it is made to withstand quantum computers. It is safe to show to anybody, unlike your 24 words.</p><div class="btns" id="pk-copy"></div><div class="mono break small" id="pk"></div></div></details>
       </div>
 
@@ -404,7 +424,7 @@ label.inline{display:flex;align-items:center;gap:10px;font-weight:400;color:var(
       <div class="act"><div class="msg box" id="m-act" role="status"></div></div>
     </div>
 
-    <div class="panel" id="past"><header><h2>Activity</h2><a id="more" href="/" data-at="/">See it in the explorer</a></header><div class="list" id="hist"></div></div>
+    <div class="panel" id="past"><header><h2>Activity</h2><a id="more" href="/" data-at="/">See it in the explorer</a></header><div class="chips" id="hist-way" role="group" aria-label="Which payments"><button type="button" data-way="" aria-pressed="true">All</button><button type="button" data-way="in" aria-pressed="false">In</button><button type="button" data-way="out" aria-pressed="false">Out</button></div><div class="list" id="hist"></div><div class="older hide" id="older"><button type="button" class="btn small" id="b-older">Show older ones</button></div></div>
   </div>
 </div></div>
 </main>
