@@ -132,7 +132,8 @@ Pages, documents, fuzzing
     bash tests/web_net.sh token_ui.py   # tokens in both pages: sending, false names, invented events
     bash tests/web_net.sh wallet_file_ui.py  # the wallet as a file, with a node that lies
     bash tests/web_net.sh shared_ui.py  # a shared wallet used by three people, and a node that lies to one of them
-    bash tests/web_net.sh apps_ui.py, make_token_ui.py    # swapping and collections used by two people, a price that moves, and addresses with a typing mistake
+    bash tests/web_net.sh make_token_ui.py    # two tokens and a pool made with the wallet's buttons, every swap worked out a second time
+    bash tests/web_net.sh apps_ui.py    # swapping and collections used by two people, a price that moves, and addresses with a typing mistake
     bash tests/web_net.sh about_ui.py   # contracts that describe themselves, as forms in both pages, and one whose words try to be HTML
     bash tests/template.sh              # the project for contract authors builds and passes its tests from an empty folder
     python3 tests/protocol6_live.py     # the draft of protocol 6 on a live network: every leader and every new coin recomputed in Python
