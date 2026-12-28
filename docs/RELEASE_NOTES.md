@@ -10,7 +10,7 @@ Not audited. **Nothing changes in the rules**, in the messages between nodes or 
 - **The past** shows what waits for a block, can be limited to in or out, and goes back to the first payment, 25 at a time; up to now it ended after 25. When somebody pays, the wallet says who and how much.
 - **Send, Receive, Swap and Earn come first**, with signs; on a phone the other five are behind one button, not outside the screen.
 - With a node before v0.36.0 the past still has only the latest payments, and what waits is not shown.
-- **Checks:** all page tests in a browser on networks of protocol 6 (wallet, tokens, swaps and collections, shared wallets, contracts, the wallet as a file), wallet and explorer also on protocol 3, the contract test of the wallet, 370 unit tests. New in them: a name written as HTML, a look-alike address, payment links whole and with a mistake, and the past compared with the node, none missing and none twice. The other checks of `tests/run-all.sh` were not run again; nothing they test has changed.
+- **Checks:** all page tests in a browser on networks of protocol 6 (wallet, tokens, swaps and collections, shared wallets, contracts, the wallet as a file), wallet and explorer also on protocol 3, the contract test of the wallet, 370 unit tests. New in them: a name written as HTML, a look-alike address, payment links whole and with a mistake, and the past compared with the node, none missing and none twice. The whole of `tests/run-all.sh` was then run on this version: all 81 checks passed, 40 s of fuzzing for each target among them, and `mixed` next to v0.35.0.
 
 ## v0.36.0 — an explorer with everything in it (no rule changed)
 
