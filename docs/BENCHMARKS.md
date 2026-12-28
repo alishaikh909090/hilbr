@@ -1,4 +1,4 @@
-# Benchmarks (v0.19.2 – v0.39.0)
+# Benchmarks (v0.19.2 – v0.40.0)
 
 Every number here was measured and the raw output is kept next to this file. None of it is a claim about
 a network of separate machines: **all four validators and the load client ran on one 2-vCPU machine**, so
@@ -806,6 +806,20 @@ With 30 validators on two cores the blocks carried about 25 of the 30 votes (168
 
 `tests/routes.py`, six validators, each with an address of its own: 68 kB for each validator and block when all are connected (460 kB when everything goes to everybody). After all connections but those of a line 0-1-2-3-4-5
 were cut without warning, three more blocks were final everywhere after 8 s (3 s the old way), and then blocks took 1.2 s, all in round 0. A validator that sent two votes to two different nodes was slashed after 1 s.
+
+## One new token that everybody wants (v0.40.0, `tests/launchpad_load.mjs`)
+
+`apps/launchpad`: 1,500 people with a wallet each, all trades with the same contract, four validators, everything on one machine with two cores, protocol 6,
+handed to one node. A single run.
+
+| All at the same moment | Trades | All final after | A second | Longest time between two blocks with trades |
+|---|---|---|---|---|
+| All buy | 1,500 | 17.0 s | 86 | 1.4 s |
+| Half buy, half sell, twice | 3,000 | 34.9 s | 84 | 1.6 s |
+| All sell everything | 1,500 | 17.5 s | 81 | 1.5 s |
+
+Each of the 6,000 trades was worked out again in the order of the blocks: none was wrong, and the market could pay everybody. The block sets the limit: a trade buys
+about 0.89 million gas, so 112 fit into one. A third of that is the size of the contract's code, 15.5 KB, which is paid for in each call.
 
 ## An app with many people (v0.39.0, `tests/board_load.mjs`)
 

@@ -1,4 +1,4 @@
-# Hilbr technical whitepaper (v0.39.0)
+# Hilbr technical whitepaper (v0.40.0)
 
 Status: research prototype. Not audited, not production-ready, no real value should ever depend on it.
 This document describes what the code in this repository does; anything not implemented is listed in

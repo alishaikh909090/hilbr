@@ -223,20 +223,50 @@ $('s-people').onclick = (e) => {
 
 /* ---------- another page asks for a call: #call-<contract>-<method>-<input as hex>-<coins> ---------- */
 const CALL = /^#call-([0-9a-fA-F]{64})-([A-Za-z_][A-Za-z0-9_]{0,63})-((?:[0-9a-f]{2}){0,8192})-(\d{1,12}(?:\.\d{1,6})?)$/;
+/** And for a token of its own that anybody can buy at once: #launch-<launchpad>-<symbol and name>-<words>-<picture>, the last three as hex. The app says only
+    what it is to be called; the code comes from this wallet's list, so no app can bring its own. */
+const LAUNCHES = /^#launch-([0-9a-fA-F]{64})-((?:[0-9a-f]{2}){3,43})-((?:[0-9a-f]{2}){0,280})-((?:[0-9a-f]{2}){0,4096})$/;
 let appAsks = false;
+const unhex = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
+/** A trade with a launched token in words: how many, not how many smallest parts. Null if it is something else. */
+async function tradeRows(c, con, method, input) {
+  if (!LAUNCH.includes(con.code_hash) || con.admin || input.length !== {buy: 32, sell: 48}[method]) return null;
+  const n = (i) => new DataView(unhex(input).buffer).getBigUint64(i * 8, true), {token} = await api('/api/token/' + c), some = (x) => esc(`${units(x, token.decimals)} ${tokenName(token)}`), until = (x) => ['Good until', `block ${fmt(Number(x))}`];
+  return method === 'buy' ? [['You get at least', some(n(0)), true], until(n(1))] : [['You give', some(n(0)), true], ['You get at least', inCoins(Number(n(1))), true], until(n(2))];
+}
+async function launchFor(m) {
+  const pad = Q.readAddress(m[1]), [title, words, picture] = m.slice(2).map(unhex), read = (b) => { try { return new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { return ''; } };
+  const text = read(title), said = read(words), at = text.indexOf(' '), symbol = text.slice(0, at), name = text.slice(at + 1);
+  if (!isAddr(pad) || at < 1 || !/^[A-Z0-9]{1,10}$/.test(symbol) || !name || (words.length && !said)) throw new Error('The app sent a link with a mistake in it. Nothing was signed.');
+  if (!MONEY.decimals) throw new Error('This network is too old for it. Nothing was signed.');
+  const list = await api('/api/contract/' + pad).catch(() => null);
+  if (!list || !list.known || list.known.name !== 'launchpad' || list.admin) throw new Error('The app names a launchpad that this node does not know. Nothing was signed.');
+  const kind = ['89504e47', 'ffd8ff', '52494646'].findIndex((x) => m[4].startsWith(x)), type = ['png', 'jpeg', 'webp'][kind];
+  if (picture.length && !type) throw new Error('The picture is not PNG, JPEG or WebP. Nothing was signed.');
+  const code = await known2(LAUNCH_FILE, LAUNCH), size = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
+  const input = Uint8Array.from([unhex(pad.toLowerCase()), size(title.length), size(words.length), title, words, picture].flatMap((b) => [...b]));
+  // the code, the texts and the picture are paid by the byte
+  const gas = Math.ceil((2.6e6 + picture.length * 130 + (title.length + words.length) * 130) / 1e5) * 1e5;
+  const x = await send({type: 'deploy', code, input, gas, admin: null}, `An app asks: launch ${symbol}?`,
+    [['Name', esc(About.safe(name))], picture.length && ['Picture', `<img alt="" width="72" height="72" style="border-radius:50%;object-fit:cover" src="data:image/${type};base64,${btoa(String.fromCharCode(...picture))}">`], said && ['Words', `“${esc(About.safe(said))}”`], ['How many', '1,000,000,000, never more'], ['You get', 'none of them. You buy like everybody else'], ['Your part', 'half of the 1% fee of every trade'], ['Listed at', party(pad, true)], depositRow()],
+    {fee: gasFee(gas), asked: true, yes: 'Launch it', to: 'none', warn: 'Another page wrote this. Everybody can see the name, the words and the picture, and nobody can ever change or remove them, not even you.'});
+  if (!x) return; x.to = Q.contractAddress(keys.address, x.nonce);
+  if (await outcome(x, () => `${symbol} is there, and anybody can buy it. You can go back to the app.`, 'The token was not launched')) { keep(x.to, 1); loadTokens(); }
+}
 /** Shows what an app wants. Nothing happens unless the owner reads it and signs; the key that Enter presses is "Not now". */
 async function fromApp(text) {
-  const m = CALL.exec(text); if (!m) return false;
+  const l = LAUNCHES.exec(text), m = CALL.exec(text); if (!m && !l) return false;
   history.replaceState(null, '', location.pathname); // so that the same link works again
   if (appAsks || $('cf').open || $('pd').open) return true; // one at a time: a page cannot put another question under the reader's finger
   appAsks = true;
   try {
     tab('contract');
+    if (l) return await launchFor(l), true;
     const c = Q.readAddress(m[1]), method = m[2], input = m[3], amount = unitsOf(m[4]);
     if (!isAddr(c) || amount === null) throw new Error('The app sent a link with a mistake in it. Nothing was signed.');
     say('m-act', 'An app asks for something. Looking at the contract…');
     let con; try { con = await api('/api/contract/' + c); } catch { throw new Error('The app asks for a contract that is not on this network. Nothing was signed.'); }
-    const about = About.method(con.about, method), rows = about && About.rows(about.args, input, {link: (a) => party(a)});
+    const about = About.method(con.about, method), rows = await tradeRows(c, con, method, input) || (about && About.rows(about.args, input, {link: (a) => party(a)}));
     const says = con.about && con.about.text ? `“${esc(About.safe(con.about.text))}”` : '';
     const x = await send({type: 'call', contract: c, method, input: Uint8Array.from(input.match(/../g) || [], (h) => parseInt(h, 16)), amount, gas: MONEY.decimals ? 4e6 : 2e6}, `An app asks: ${About.plain(method)}?`,
       [['Coins you send along', inCoins(amount), true], ...(rows || [input && ['Values', `<span class="mono break">${esc(input)}</span>`]]), about && about.text && ['What it does', `“${esc(About.safe(about.text))}”`], ['Contract', party(c, true)], says && ['It says of itself', says]],
@@ -747,7 +777,7 @@ $('field').innerHTML = mark(a, 290);
   $('addr-short').textContent = short(a, 8, 6); $('me-copy').innerHTML = copyBtn(shown, 'Copy address');
   $('addr').textContent = shown; $('addr-copy').innerHTML = `<button type="button" class="btn" data-copy="${shown}">Copy address</button>`; $('qr').innerHTML = qrSvg(shown); const pk = toHex(keys.publicKey); $('pk').textContent = pk; $('pk-copy').innerHTML = `<button type="button" class="btn" data-copy="${pk}">Copy public key</button>`;
   $('more').dataset.at = '/#/address/' + a; setNode(NODE); say('m-top', '');
-  const asked = (PAY.test(location.hash) || CALL.test(location.hash)) && location.hash;
+  const asked = (PAY.test(location.hash) || CALL.test(location.hash) || LAUNCHES.test(location.hash)) && location.hash;
   const link = /^#shared-([0-9a-f]{64})$/.exec(location.hash);
   const app = /^#(pool|items)-([0-9a-f]{64})$/.exec(location.hash);
   const con = /^#contract-([0-9a-f]{64})(?:-([a-z0-9_]+))?$/.exec(location.hash);

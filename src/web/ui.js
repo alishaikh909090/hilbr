@@ -41,6 +41,8 @@ const EXCHANGE = ['be0b2ad8b703fb9d86ae74632aa57f1e4003828e52dcb83a26e2f4a0b11d8
 const COLLECTION = ['15221464c2db99d3837631ebeb974bd6ab590964b484b4f582b7de0242b3fb26', 'b589626f7daa075588a041d66af3961277a45273e8f10486b863a208ebf184bd'], COLLECTION_FILE = '/ui/collection-1.wasm';
 /** And for a token of one's own (standard_token.wasm). */
 const TOKEN = ['398956fd040e61e72895afe69d1e71eb4047a68385ae1fa70356fbfd206537a4'], TOKEN_FILE = '/ui/token-1.wasm';
+/** And for a token that is its own market (launch.wasm), which an app may ask for. */
+const LAUNCH = ['0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'], LAUNCH_FILE = '/ui/launch-1.wasm';
 const short = (h, a = 8, b = 6) => h && h.length > a + b + 1 ? h.slice(0, a) + '…' + h.slice(-b) : (h || '');
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

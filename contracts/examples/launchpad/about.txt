@@ -1,0 +1,6 @@
+qchain-about 1
+The list of launched tokens. It holds no coins and has no owner. It does not check what a token on it does: compare its code before you buy.
+write init()
+write register() -> number u64: A token puts itself on the list while it is made. People cannot
+read count() -> tokens u64: How many were ever launched
+read page(before u64, most u64) -> tokens bytes: The newest tokens below a number, for programs

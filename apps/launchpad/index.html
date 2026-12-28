@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- one file, nothing loaded from anywhere; it talks only to the node one names. Pictures come out of the chain itself -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; connect-src http: https:; base-uri 'none'; form-action 'none'">
+<title>Hilbr Launch</title>
+<style>
+:root{color-scheme:light;--ground:#e9e7f1;--sheet:#fff;--ink:#24152f;--soft:#695c74;--line:#d9d4e4;--go:#e8501c;--go-dark:#c23d0f;--go-ink:#fff;--up:#0a7350;--down:#bd2440;--metal:#b9b1c9;--metal-2:#857b98;--note:#fff0d9;--note-ink:#7a4100}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:var(--ink);background:var(--ground);font:17px/1.5 "Avenir Next","Segoe UI",Seravek,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1180px;margin:auto;padding:0 24px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:26px 0 22px}
+h1{margin:0;font-size:30px;letter-spacing:-.025em;line-height:1}h1 button{all:unset;cursor:pointer}
+h2{margin:0;font-size:24px;letter-spacing:-.015em;line-height:1.2}
+#net{color:var(--soft);font-size:15px;margin-right:auto}
+button{font-family:inherit;font-size:16px;font-weight:600;line-height:1;border:0;border-radius:9px;padding:14px 20px;cursor:pointer;background:var(--ink);color:#fff}
+button.go{background:var(--go);color:var(--go-ink)}button.quiet{background:#ddd8ea;color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+@media (hover:hover){button.go:not(:disabled):hover{background:var(--go-dark)}button.quiet:hover{background:#cfc8e0}}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+input,textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1.5px solid #8f849f;border-radius:9px;padding:12px 14px}
+label{display:block;font-weight:600;font-size:15px}label input,label textarea{margin-top:6px;font-weight:400;font-size:17px}
+.soft{color:var(--soft);font-size:15px;font-weight:400}.up{color:var(--up)}.down{color:var(--down)}
+#say{min-height:26px;font-weight:600;margin:0 0 12px}#say:empty{display:none}#say.bad{color:var(--down)}
+.num{font-variant-numeric:tabular-nums}
+
+/* a coin: the token's picture, struck into metal with a milled edge */
+.coin{--s:76px;width:var(--s);height:var(--s);border-radius:50%;flex:none;display:grid;place-items:center;position:relative;background:repeating-conic-gradient(var(--metal-2) 0 2.5deg,var(--metal) 0 5deg)}
+.coin::before{content:"";position:absolute;inset:4.5%;border-radius:50%;background:linear-gradient(145deg,#f7f5fb,#a89fba)}
+.coin>*{position:relative;width:82%;height:82%;border-radius:50%;object-fit:cover;display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 0 0 1px #0003}
+.coin b{color:#fff;font-size:calc(var(--s)*.24);letter-spacing:-.03em}
+
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:16px}
+.bar input{flex:1 1 240px;width:auto}.seg{display:flex;background:#d8d2e6;border-radius:10px;padding:4px}
+.seg button{background:none;color:var(--ink);padding:10px 15px;border-radius:7px}.seg button[aria-pressed=true]{background:#fff}
+#list{display:grid;gap:1px;background:var(--line);border-radius:14px;overflow:hidden}
+.row{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:76px minmax(0,1fr) 170px 150px 110px;gap:20px;align-items:center;background:var(--sheet);padding:14px 22px}
+.row:focus-visible{outline:3px solid var(--ink);outline-offset:-4px}
+@media (hover:hover){.row:hover{background:#faf8ff}}
+.row strong{font-size:20px;letter-spacing:-.01em}.row .t{min-width:0;overflow-wrap:anywhere}.row .w{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.copy{background:var(--note);color:var(--note-ink);border-radius:5px;padding:2px 8px;font-size:14px;white-space:nowrap}
+.row .n{text-align:right}.row .n span{display:block;font-size:14px;color:var(--soft)}.row .n b{font-weight:650}.row .n .up{color:var(--up)}.row .n .down{color:var(--down)}
+.new .coin{animation:strike .5s cubic-bezier(.2,1.4,.5,1)}@keyframes strike{from{transform:scale(1.5);opacity:0}}
+@media (prefers-reduced-motion:reduce){.new .coin{animation:none}}
+.none{background:var(--sheet);padding:44px 22px;font-size:19px}
+#more{display:block;margin:20px auto}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+.sheet{background:var(--sheet);border-radius:14px;padding:24px;margin-bottom:22px}
+.top{display:flex;gap:22px;align-items:center}.top .coin{--s:128px}.top h2{font-size:34px}
+.top p{margin:6px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.big{font-size:38px;font-weight:700;letter-spacing:-.03em;line-height:1.15}
+#chart{width:100%;height:260px;display:block;margin-top:14px;touch-action:pan-y}
+#tip{height:24px}
+.trade{position:sticky;top:18px}
+.trade .seg{margin-bottom:18px}.trade .seg button{flex:1}
+.amount{font-size:26px!important;font-weight:650!important}
+.quick{display:flex;gap:8px;margin:10px 0 16px}.quick button{flex:1;padding:11px 6px;font-size:15px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:0 0 18px}dt{color:var(--soft)}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.trade .go{width:100%;padding:17px;font-size:18px}
+.note{background:var(--note);color:var(--note-ink);border-radius:9px;padding:12px 14px;margin:0 0 16px;font-size:15.5px}
+.facts{margin:14px 0 0}.facts dd{font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:15.5px;margin-top:8px}td,th{padding:9px 0;text-align:right;border-top:1px solid var(--line)}th{font-weight:500;color:var(--soft);border:0}td:first-child,th:first-child{text-align:left}td:nth-child(2),th:nth-child(2){text-align:left}
+.mono,td a{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:.93em;color:inherit}
+form .cols{display:grid;grid-template-columns:140px 1fr;gap:16px}form>*{margin-bottom:18px}
+.pick{display:flex;gap:20px;align-items:center}.pick .coin{--s:112px}
+details{color:var(--soft);font-size:15px;margin-top:28px}summary{cursor:pointer;padding:10px 0}details label{margin-bottom:12px}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.trade{position:static}.two>div{display:contents}.two .sheet{margin:0;order:3}.two .top{order:0}.two .sheet:has(.top){order:0}.two .trade{order:1}
+  .row{grid-template-columns:58px minmax(0,1fr) auto;gap:14px;padding:13px 15px}.row .coin{--s:58px}.row .n:nth-of-type(n+3){display:none}.top .coin{--s:88px}.top h2{font-size:27px}}
+@media (max-width:480px){.wrap{padding:0 14px 40px}form .cols{grid-template-columns:1fr}.top{align-items:flex-start;gap:15px}.top .coin{--s:72px}.sheet{padding:18px}table th:nth-child(5),table td:nth-child(5){display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1><button id="home">Hilbr Launch</button></h1><div id="net" role="status">Looking for the network…</div><button class="go" id="b-new">Launch a token</button></header>
+  <p id="say" role="status"></p>
+
+  <main id="v-list">
+    <div class="bar"><input id="find" type="search" placeholder="Find by name, symbol or address" aria-label="Find a token" spellcheck="false" autocomplete="off">
+      <div class="seg" id="sort"><button data-by="new" aria-pressed="true">Newest</button><button data-by="value" aria-pressed="false">Highest</button><button data-by="volume" aria-pressed="false">Most traded</button></div></div>
+    <div id="list"></div><p class="soft" id="hidden"></p><button class="quiet" id="more" hidden>Older ones</button>
+  </main>
+
+  <main id="v-one" hidden><div class="two">
+    <div>
+      <section class="sheet"><div class="top"><div id="o-coin"></div><div><h2 id="o-name"></h2><div class="soft" id="o-by"></div><p id="o-words"></p></div></div></section>
+      <section class="sheet"><div class="soft">All of it together, at this price</div><div class="big num" id="o-value"></div><div class="num" id="o-change"></div>
+        <svg id="chart" role="img" aria-label="The price over the newest trades"></svg><div class="soft num" id="tip"></div></section>
+      <section class="sheet"><h2>Newest trades</h2><div id="o-trades"></div></section>
+    </div>
+    <div class="side">
+      <section class="sheet trade"><div class="seg" id="side"><button data-side="0" aria-pressed="true">Buy</button><button data-side="1" aria-pressed="false">Sell</button></div>
+        <p class="note" id="early" hidden></p>
+        <label><span id="a-label"></span><input id="amount" class="amount num" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+        <div class="quick" id="quick"></div>
+        <dl id="sum" class="num"></dl>
+        <button class="go" id="b-trade" disabled>Buy</button>
+        <p class="soft">Your wallet opens and shows what you sign. Your key stays there.</p>
+        <label class="soft">Your address, to see what you have<input id="me" class="mono" spellcheck="false" autocomplete="off" placeholder="64 characters"></label></section>
+      <section class="sheet"><h2>What to know</h2><dl class="facts" id="facts"></dl></section>
+    </div></div>
+  </main>
+
+  <main id="v-new" hidden><form class="sheet" id="form" style="max-width:720px">
+    <h2>Launch a token</h2>
+    <div class="pick"><div id="n-coin"></div><div><label>Picture<input id="n-pic" type="file" accept="image/*"></label><div class="soft" id="n-size">It is made small and stored on the chain itself. You can leave it out.</div></div></div>
+    <div class="cols"><label>Symbol<input id="n-symbol" maxlength="10" autocomplete="off" spellcheck="false" placeholder="CHAI"></label><label>Name<input id="n-name" autocomplete="off" placeholder="Karak Chai"></label></div>
+    <label>In a few words<textarea id="n-words" rows="3" placeholder="What is it?"></textarea></label><div class="soft" id="n-left" style="margin-top:-12px">280 left</div>
+    <dl style="max-width:480px"><dt>How many</dt><dd>1,000,000,000, never more</dd><dt>You get</dt><dd>none, you buy like everybody else</dd><dt>Your part</dt><dd>half of the 1% fee of each trade</dd><dt>First price of all</dt><dd id="n-first"></dd><dt>It costs about</dt><dd id="n-cost"></dd></dl>
+    <p class="note">Everybody can see it, and nobody can ever change or remove it. Use only a name and a picture that are yours to use.</p>
+    <button class="go" id="b-launch" disabled>Launch it</button></form>
+  </main>
+
+  <details id="where"><summary>Which network?</summary><label>Address of a Hilbr node<input id="node" spellcheck="false" autocomplete="off"></label><label>Address of the launchpad's contract<input id="pad" class="mono" spellcheck="false" autocomplete="off"></label><button id="b-where" type="button">Use these</button></details>
+</div>
+<script>
+'use strict';
+// The whole app: it reads the contracts through a node, and asks the visitor's wallet for everything that changes something. It never sees a key.
+/** SHA3-256 of contracts/build/launch.wasm. Anybody can put another contract on the list that says the same and does something else; only this code is shown. */
+const CODES = ['0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'];
+const $ = (id) => document.getElementById(id), ALL = 1000000000000000n, MILLION = 1000000n, NOT_THERE = 30000n * MILLION, EARLY = 60n, EARLY_MOST = 50n;
+const saved = (k, v) => { try { if (v !== undefined) localStorage.setItem('launch.' + k, v); return localStorage.getItem('launch.' + k) || ''; } catch { return ''; } };
+const link = new URLSearchParams(location.hash.slice(1));
+let node = (link.get('node') || saved('node') || 'http://127.0.0.1:8080').replace(/\/+$/, ''), pad = (link.get('pad') || saved('pad')).toLowerCase();
+let tokens = new Map(), order = 'new', open = '', side = 0, next = 0, count = 0, height = 0, waiting = null, trades = [], mine = null, picture = new Uint8Array(), turns = 0, fresh = false;
+
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''), bytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)), utf8 = (s) => new TextEncoder().encode(s);
+const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return hex(b); };
+const num = (b, at) => new DataView(b.buffer, b.byteOffset).getBigUint64(at, true), text = (b) => new TextDecoder().decode(b).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '\ufffd');
+const isAddr = (a) => /^[0-9a-f]{64}$/.test(a), short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+const say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; };
+/** Millionths as a number for people: of a coin or of a token. */
+const show = (n, digits) => { const x = Number(n) / 1e6; return x.toLocaleString('en-US', {maximumFractionDigits: digits ?? (x >= 1000 ? 0 : x >= 1 ? 2 : 6)}); };
+const coins = (n, d) => `${show(n, d)} ${Number(n) === 1e6 ? 'coin' : 'coins'}`;
+/** What somebody typed, in millionths, or null. */
+const typedNumber = (s) => { const m = /^(\d{0,12})(?:\.(\d{0,6}))?$/.exec(s.replace(/[, ]/g, '')); return m && (m[1] || m[2]) ? BigInt(m[1] || 0) * MILLION + BigInt((m[2] || '').padEnd(6, '0')) : null; };
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+async function api(path, body) {
+  const r = await fetch(node + '/api/' + path, body && {method: 'POST', body: JSON.stringify(body)});
+  const v = await r.json().catch(() => ({})); if (!r.ok) throw new Error(v.error || 'The node answered ' + r.status); return v;
+}
+async function read(contract, method, input = '') { const r = await api('view', {contract, method, input}); if (!r.ok) throw new Error(r.error); return bytes(r.return); }
+function ago(s) { const d = Math.max(0, Date.now() / 1000 - s); return d < 60 ? 'just now' : d < 3600 ? Math.floor(d / 60) + ' min ago' : d < 86400 ? Math.floor(d / 3600) + ' h ago' : new Date(s * 1000).toLocaleDateString(); }
+
+/* ---------- what the contracts say ---------- */
+function cardOf(b) {
+  const n = (i) => num(b, 32 + i * 8), [pic, sym, name] = [7, 8, 9].map((i) => Number(n(i)));
+  return {maker: hex(b.subarray(0, 32)), coins: n(0), owed: n(1), earned: n(2), trades: Number(n(3)), volume: n(4), born: Number(n(5)), left: n(6), pic, symbol: text(b.subarray(112, 112 + sym)), name: text(b.subarray(112 + sym, 112 + sym + name)), words: text(b.subarray(112 + sym + name))};
+}
+/** What all billion are worth at the price of now, in millionths of a coin. */
+const value = (t) => (NOT_THERE + t.coins) * ALL / t.left;
+/** The same sums as the contract's, to show them while somebody types. What counts is the contract. */
+const up = (a, b) => (a + b - 1n) / b;
+const earlyLeft = (t) => { const s = EARLY - BigInt(Math.max(0, Math.floor(Date.now() / 1000) - t.born)); return s > 0n ? (s > EARLY ? EARLY : s) : 0n; };
+function quote(t, s, n) {
+  if (s === 0) { const net = n - up(n, 100n) - up(n * earlyLeft(t) * EARLY_MOST, EARLY * 100n); return net > 0n ? t.left * net / (NOT_THERE + t.coins + net) : 0n; }
+  const all = (NOT_THERE + t.coins) * n / (t.left + n); return all - up(all, 100n);
+}
+async function check(t) { // once for each: such a contract can never change
+  try { const c = await api('contract/' + t.a); t.good = CODES.includes(c.code_hash) && !c.admin; } catch (e) { if (!(e instanceof TypeError)) t.good = false; }
+  if (t.good && t.pic) { try { const b = await read(t.a, 'picture'), type = b[0] === 0x89 ? 'png' : b[0] === 0xff ? 'jpeg' : 'webp'; const p = new Blob([b], {type: 'image/' + type}); (await createImageBitmap(p)).close(); t.url = URL.createObjectURL(p); } catch {} } // one that is no picture is left out
+}
+/** One page of the list below a number. Returns where it stopped. */
+async function page(before) {
+  const b = await read(pad, 'page', u64(before) + u64(6)), found = [];
+  for (let at = 8; at < b.length;) {
+    const n = Number(num(b, at)), a = hex(b.subarray(at + 8, at + 40)), len = Number(num(b, at + 40)), c = b.subarray(at + 48, at + 48 + len); at += 48 + len;
+    let t = tokens.get(a); if (!t) { t = {a, n}; tokens.set(a, t); found.push(t); }
+    try { Object.assign(t, cardOf(c)); } catch { t.good = false; }
+  }
+  await Promise.all(found.map((t) => t.good === false || check(t)));
+  return Number(num(b, 0));
+}
+
+/* ---------- drawing ---------- */
+function coinOf(t) {
+  const h = parseInt((t.a || '7a').slice(0, 4), 16) % 360, inside = t.url ? el('img', {src: t.url, alt: ''}) : el('b', {textContent: (t.symbol || '?').slice(0, 4)});
+  if (!t.url) inside.style.background = `linear-gradient(140deg,hsl(${h} 55% 45%),hsl(${(h + 50) % 360} 60% 32%))`;
+  return el('div', {className: 'coin'}, inside);
+}
+const change = (now, then) => { const c = (Number(now) / Number(then) - 1) * 100; return el('span', {className: c > .05 ? 'up' : c < -.05 ? 'down' : 'soft', textContent: `${c > .05 ? '▲ +' : c < -.05 ? '▼ −' : ''}${Math.abs(c).toLocaleString('en-US', {maximumFractionDigits: 1})}%`}); };
+function drawList() {
+  const q = $('find').value.trim().toLowerCase(), all = [...tokens.values()], good = all.filter((t) => t.good);
+  const key = {new: (t) => t.n, value: (t) => Number(value(t)), volume: (t) => Number(t.volume)}[order];
+  const list = good.filter((t) => !q || t.a.includes(q) || (t.name + ' ' + t.symbol).toLowerCase().includes(q)).sort((a, b) => key(b) - key(a) || b.n - a.n), had = new Set([...$('list').children].map((e) => e.dataset.a));
+  const focus = document.activeElement?.dataset?.a;
+  // the first of a name is told apart from those that came later, also when they are sorted another way
+  const copy = (t) => good.some((x) => x.n < t.n && (x.symbol === t.symbol || x.name.toLowerCase() === t.name.toLowerCase()));
+  $('list').replaceChildren(...list.map((t) => {
+    const e = el('button', {className: 'row', onclick: () => go(t.a)}, coinOf(t),
+      el('span', {className: 't'}, el('strong', {textContent: t.name}), ' ', el('span', {className: 'soft', textContent: t.symbol}), ...(copy(t) ? [' ', el('span', {className: 'copy', textContent: 'an older one has this name'})] : []), el('span', {className: 'w soft', textContent: t.words || 'No words'})),
+      el('span', {className: 'n num'}, el('b', {textContent: coins(value(t), 0)}), el('span', {textContent: 'all of it'})), el('span', {className: 'n num'}, el('b', {textContent: coins(t.volume, 0)}), el('span', {textContent: `in ${t.trades} ${t.trades === 1 ? 'trade' : 'trades'}`})),
+      el('span', {className: 'n num'}, change(value(t), NOT_THERE), el('span', {textContent: ago(t.born)})));
+    e.dataset.a = t.a; if (fresh && !had.has(t.a) && !q) e.classList.add('new'); return e;
+  }));
+  if (focus) [...$('list').children].find((e) => e.dataset.a === focus)?.focus();
+  if (!list.length) $('list').append(el('div', {className: 'none', textContent: q ? 'Nothing here has that name. Older ones may.' : 'Nothing was launched yet. Yours would be the first.'}));
+  const bad = all.filter((t) => t.good === false).length;
+  $('hidden').textContent = bad ? `${bad} more on the list ${bad === 1 ? 'runs' : 'run'} other code than the launch contract and ${bad === 1 ? 'is' : 'are'} not shown.` : '';
+  $('more').hidden = next <= 1; fresh = true;
+}
+function drawOne() {
+  const t = tokens.get(open); if (!t || !t.name) return;
+  if ($('o-coin').dataset.a !== t.a + !!t.url) { $('o-coin').replaceChildren(coinOf(t)); $('o-coin').dataset.a = t.a + !!t.url; }
+  $('o-name').textContent = `${t.name} `; $('o-name').append(el('span', {className: 'soft', style: 'font-size:.6em', textContent: t.symbol}));
+  $('o-by').replaceChildren('Launched ' + ago(t.born) + ' by ', who(t.maker)); $('o-words').textContent = t.words;
+  $('o-value').textContent = coins(value(t), 0); $('o-change').replaceChildren(change(value(t), NOT_THERE), el('span', {className: 'soft', textContent: ' since the start'}));
+  const same = [...tokens.values()].filter((x) => x.good && x !== t && (x.symbol === t.symbol || x.name.toLowerCase() === t.name.toLowerCase())).length;
+  $('facts').replaceChildren(...[
+    ['Code', 'the launch contract, checked'], ['Can it be changed', 'no, by nobody'], ['Coins in the market', coins(t.coins, 2) + ', nobody can take them out'], ['Sold so far', (Number((ALL - t.left) * 10000n / ALL) / 100).toFixed(2) + '%'],
+    t.makerHas !== undefined && ['The maker has', (Number(t.makerHas * 10000n / ALL) / 100).toFixed(2) + '%'], ['The maker earned', coins(t.earned, 2)], same && ['Careful', `${same} more here ${same === 1 ? 'has' : 'have'} the same name or symbol. Compare the address.`],
+  ].filter(Boolean).flatMap(([k, v]) => [el('dt', {textContent: k}), el('dd', {textContent: v})]), el('dt', {textContent: 'Address'}), el('dd', {}, who(t.a, 'contract')));
+  const rows = trades.slice(-12).reverse().map((x) => el('tr', {}, el('td', {className: x.side ? 'down' : 'up', textContent: x.side ? 'Sold' : 'Bought'}), el('td', {}, who(x.who)), el('td', {textContent: show(x.tokens)}), el('td', {textContent: coins(x.coins)}), el('td', {className: 'soft', textContent: ago(x.time)})));
+  $('o-trades').replaceChildren(rows.length ? el('table', {className: 'num'}, el('tr', {}, ...['', 'By', t.symbol, 'For', 'When'].map((h) => el('th', {textContent: h}))), ...rows) : el('p', {className: 'soft', textContent: 'Nobody has bought any yet.'}));
+  drawChart(t); drawTrade();
+}
+const who = (a) => el('a', {className: 'mono', href: `${node}/#/address/${a}`, target: '_blank', rel: 'noopener noreferrer', title: a, textContent: short(a)});
+const NS = 'http://www.w3.org/2000/svg', svg = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+let points = [];
+function drawChart(t) {
+  const box = $('chart'), W = box.clientWidth || 700, H = 260, R = 92, now = Date.now() / 1000, all = trades.length === t.trades;
+  points = [...(all ? [{time: t.born, v: Number(NOT_THERE) / 1e6}] : []), ...trades.map((x) => ({time: x.time, v: Number((NOT_THERE + x.after) * ALL / x.left) / 1e6}))]; if (!points.length) points = [{time: t.born, v: Number(value(t)) / 1e6}];
+  points.push({time: Math.max(now, points.at(-1).time), v: points.at(-1).v, end: true});
+  const lo = Math.min(...points.map((p) => p.v)), hi = Math.max(...points.map((p) => p.v)), pad_ = Math.max((hi - lo) * .12, hi * .004), a = lo - pad_, b = hi + pad_, t0 = points[0].time, t1 = points.at(-1).time;
+  points.forEach((p) => { p.x = (p.time - t0) / Math.max(1, t1 - t0) * (W - R); p.y = H - 14 - (p.v - a) / (b - a) * (H - 28); });
+  box.setAttribute('viewBox', `0 0 ${W} ${H}`); box.replaceChildren();
+  for (const v of hi - lo < hi * .001 ? [hi] : [lo, (lo + hi) / 2, hi]) { const y = H - 14 - (v - a) / (b - a) * (H - 28); box.append(svg('line', {x1: 0, x2: W - R + 6, y1: y, y2: y, stroke: '#e4e0ed'})); const l = svg('text', {x: W, y: y + 5, 'text-anchor': 'end', 'font-size': 14, fill: '#695c74'}); l.textContent = Math.round(v).toLocaleString('en-US'); box.append(l); }
+  // the price stands still between two trades, so the line has steps
+  let d = `M${points[0].x},${points[0].y}`; for (const p of points.slice(1)) d += `H${p.x}V${p.y}`;
+  box.append(svg('path', {d, fill: 'none', stroke: '#24152f', 'stroke-width': 2.5, 'stroke-linejoin': 'round'}));
+  const e = points.at(-1); box.append(svg('circle', {cx: e.x, cy: e.y, r: 5, fill: '#e8501c'})); const dot = svg('g', {id: 'dot', visibility: 'hidden'}); dot.append(svg('line', {y1: 0, y2: H, stroke: '#857b98', 'stroke-dasharray': '3 4'}), svg('circle', {r: 5.5, fill: '#24152f'})); box.append(dot);
+}
+$('chart').onpointermove = (e) => { const x = e.offsetX, p = points.filter((p) => p.x <= x + 6).at(-1) || points[0]; const g = $('dot'); if (!p || !g) return; g.setAttribute('visibility', 'visible'); g.children[0].setAttribute('x1', p.x); g.children[0].setAttribute('x2', p.x); g.children[1].setAttribute('cx', p.x); g.children[1].setAttribute('cy', p.y); $('tip').textContent = `${Math.round(p.v).toLocaleString('en-US')} coins for all, ${new Date(p.time * 1000).toLocaleTimeString()}`; };
+$('chart').onpointerleave = () => { $('dot')?.setAttribute('visibility', 'hidden'); $('tip').textContent = ''; };
+
+/* ---------- buying and selling ---------- */
+function drawTrade() {
+  const t = tokens.get(open); if (!t || !t.name) return; const n = typedNumber($('amount').value), late = earlyLeft(t), out = n ? quote(t, side, n) : 0n, few = side === 1 && mine !== null && n > mine;
+  for (const b of $('side').children) b.setAttribute('aria-pressed', String(+b.dataset.side === side));
+  $('a-label').textContent = side ? `${t.symbol} to sell` : 'Coins to spend'; $('b-trade').textContent = side ? `Sell ${t.symbol}` : `Buy ${t.symbol}`;
+  $('early').hidden = side === 1 || late === 0n; $('early').textContent = `The first minute costs more, so that programs do not buy it all: now ${Number(late * EARLY_MOST / EARLY)}% of your coins would stay in the market. In ${late} s that is over.`;
+  const want = side ? [['A quarter', 4n], ['Half', 2n], ['All', 1n]] : [['10', 10], ['100', 100], ['1,000', 1000]], q = side + (side ? String(mine) : '');
+  if ($('quick').dataset.q !== q) { $('quick').dataset.q = q; $('quick').hidden = side === 1 && !mine; $('quick').replaceChildren(...want.map(([l, x]) => el('button', {type: 'button', className: 'quiet', textContent: l, onclick: () => { const m = side ? mine / x : BigInt(x) * MILLION; $('amount').value = `${m / MILLION}${m % MILLION ? '.' + String(m % MILLION).padStart(6, '0').replace(/0+$/, '') : ''}`; drawTrade(); }}))); }
+  const before = Number(NOT_THERE + t.coins) / Number(t.left), paid = out && n ? (side ? Number(out) / Number(n) : Number(n) / Number(out)) : 0, off = paid ? Math.abs(paid / before - 1) * 100 : 0;
+  $('sum').replaceChildren(...[mine !== null && ['You have', `${show(mine)} ${t.symbol}`], out && ['You get about', side ? coins(out) : `${show(out)} ${t.symbol}`], out && ['At least', side ? coins(least(out)) : `${show(least(out))} ${t.symbol}`], out && [side ? 'Below the price now' : 'Above the price now', off.toFixed(1) + '%, fee included']].filter(Boolean).flatMap(([k, v]) => [el('dt', {textContent: k}), el('dd', {textContent: v})]));
+  $('b-trade').disabled = !out || few; if (few) $('sum').append(el('dt', {className: 'down', textContent: 'You do not have that many'}), el('dd'));
+}
+/** Two in a hundred less than now: others may be first. If it would be less than that, the contract refuses and nothing is bought. */
+const least = (out) => out * 98n / 100n;
+for (const b of $('side').children) b.onclick = () => { side = +b.dataset.side; $('amount').value = ''; drawTrade(); };
+$('amount').oninput = drawTrade;
+$('amount').onkeydown = (e) => { if (e.key === 'Enter' && !$('b-trade').disabled) $('b-trade').click(); };
+$('b-trade').onclick = () => {
+  const t = tokens.get(open), n = typedNumber($('amount').value), out = quote(t, side, n), until = height + 60; if (!out) return;
+  ask(side ? `#call-${t.a}-sell-${u64(n)}${u64(least(out))}${u64(until)}-0` : `#call-${t.a}-buy-${u64(least(out))}${u64(until)}-${n / MILLION}${n % MILLION ? '.' + String(n % MILLION).padStart(6, '0') : ''}`, {a: t.a, side, n, seen: t.trades});
+};
+$('me').value = saved('me'); $('me').oninput = () => { const a = $('me').value.trim().toLowerCase(); saved('me', isAddr(a) ? a : ''); mine = null; look().catch(() => {}); };
+
+/* ---------- launching ---------- */
+function form() {
+  const symbol = $('n-symbol').value.trim().toUpperCase(), name = $('n-name').value.replace(/\s+/g, ' ').trim(), words = $('n-words').value.trim(), left = 280 - utf8(words).length;
+  $('n-left').textContent = left < 0 ? `${-left} too many` : `${left} left`;
+  const c = coinOf({symbol: symbol || 'NEW', url: $('n-coin').dataset.url}); $('n-coin').replaceChildren(c);
+  $('n-first').textContent = coins(NOT_THERE, 0); $('n-cost').textContent = `${(3.7 + (picture.length + utf8(words).length) * .00113).toFixed(1)} coins`;
+  const ok = /^[A-Z0-9]{1,10}$/.test(symbol) && name && utf8(name).length <= 32 && left >= 0; $('b-launch').disabled = !ok; return ok && {symbol, name, words};
+}
+/** Cuts the picture square, makes it small, and lowers its quality until it fits into 3,000 bytes. */
+async function shrink(file) {
+  const i = await createImageBitmap(file), s = Math.min(i.width, i.height);
+  for (const [size, q] of [[128, .8], [128, .55], [96, .6], [96, .4], [64, .5], [64, .3], [48, .3]]) {
+    const c = el('canvas', {width: size, height: size}), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.drawImage(i, (i.width - s) / 2, (i.height - s) / 2, s, s, 0, 0, size, size);
+    for (const type of ['image/webp', 'image/jpeg']) { const b = await new Promise((r) => c.toBlob(r, type, q)); if (b && b.type === type && b.size <= 3000) return new Uint8Array(await b.arrayBuffer()); }
+  }
+  throw new Error('This picture does not get small enough. Take a simpler one.');
+}
+$('n-pic').onchange = async () => {
+  const f = $('n-pic').files[0]; picture = new Uint8Array(); $('n-coin').dataset.url = '';
+  if (f) try { picture = await shrink(f); $('n-coin').dataset.url = URL.createObjectURL(new Blob([picture])); $('n-size').textContent = `${picture.length.toLocaleString('en-US')} bytes on the chain.`; } catch (e) { $('n-size').textContent = e.message.includes('small enough') ? e.message : 'This file is not a picture that your browser can read.'; }
+  form();
+};
+for (const i of ['n-symbol', 'n-name', 'n-words']) $(i).oninput = form;
+$('form').onsubmit = (e) => { e.preventDefault(); const f = form(); if (f) ask(`#launch-${pad}-${hex(utf8(`${f.symbol} ${f.name}`))}-${hex(utf8(f.words))}-${hex(picture)}`, {symbol: f.symbol, name: f.name, from: count}); };
+
+/* ---------- asking the wallet: a link names what is wanted, the wallet shows it, the owner signs or does not ---------- */
+function ask(hash, what) {
+  if (!window.open(node + '/wallet' + hash, 'hilbr-wallet', 'width=1180,height=860')) return say('Your browser kept the wallet from opening. Allow this page to open windows, then try again.', true);
+  waiting = {...what, since: Date.now()}; say('Your wallet is open. Read what it shows, then sign there.');
+}
+function done() {
+  const w = waiting; if (!w) return; if (Date.now() - w.since > 300000) { waiting = null; return say(''); }
+  if (w.name) { const t = [...tokens.values()].find((t) => t.good && t.n > w.from && t.symbol === w.symbol && t.name === w.name); if (!t) return; waiting = null; $('form').reset(); picture = new Uint8Array(); $('n-coin').dataset.url = ''; form(); go(t.a); return say(`${t.symbol} is launched. You have none of it yet: buy like everybody else.`); }
+  const t = tokens.get(w.a), x = open === w.a && trades.slice(-Math.max(0, t.trades - w.seen) || trades.length).filter((x) => t.trades > w.seen && x.side === w.side && (w.side ? x.tokens : x.coins) === w.n); if (!x || !x.length) return;
+  waiting = null; $('amount').value = ''; if (x.length === 1 && !saved('me')) { saved('me', x[0].who); $('me').value = x[0].who; mine = null; }
+  say(w.side ? `Sold for ${coins(x[0].coins)}.` : `You bought ${show(x[0].tokens)} ${t.symbol}.`); look().catch(() => {});
+}
+
+/* ---------- going round ---------- */
+function where() { const p = new URLSearchParams({node, pad}); if (open) p.set('t', open); history.replaceState(null, '', '#' + p); }
+function view(v) { for (const x of ['list', 'one', 'new']) $('v-' + x).hidden = x !== v; scrollTo(0, 0); }
+function go(a) { open = a; trades = []; mine = null; side = 0; $('amount').value = ''; where(); view('one'); drawOne(); look().catch(() => {}); }
+$('home').onclick = () => { open = ''; where(); view('list'); drawList(); }; $('b-new').onclick = () => { open = ''; where(); view('new'); form(); $('n-symbol').focus(); };
+$('find').oninput = drawList; for (const b of $('sort').children) b.onclick = () => { order = b.dataset.by; for (const x of $('sort').children) x.setAttribute('aria-pressed', String(x === b)); drawList(); };
+$('more').onclick = async () => { $('more').disabled = true; try { next = await page(next); drawList(); } catch (e) { say(e.message, true); } $('more').disabled = false; };
+$('b-where').onclick = () => { node = $('node').value.trim().replace(/\/+$/, ''); pad = $('pad').value.trim().toLowerCase(); tokens = new Map(); open = ''; fresh = false; view('list'); start(); };
+
+async function look(first) {
+  if (!isAddr(pad)) { $('where').open = true; $('net').textContent = 'No launchpad chosen yet'; return; }
+  const [s, c] = await Promise.all([api('status'), read(pad, 'count')]); height = s.height; count = Number(num(c, 0));
+  $('net').textContent = `${count.toLocaleString('en-US')} launched so far, block ${height.toLocaleString('en-US')}`;
+  if (first || !open || waiting?.name) { // the newest every time; those further down, one page a turn
+    const stop = await page(count + 1); if (first || !next) { next = stop; if (next > 1) next = await page(next); } else if (turns++ % 2 && next < stop) { const pages = Math.ceil((stop - next) / 6), p = Math.floor(turns / 2) % pages; await page(stop - p * 6); }
+  }
+  if (open) {
+    const a = open; let t = tokens.get(a); if (!t) { t = {a, n: 0}; tokens.set(a, t); }
+    Object.assign(t, cardOf(await read(a, 'card'))); if (t.good === undefined) await check(t);
+    if (!t.good) { tokens.delete(a); open = ''; where(); view('list'); say('This contract is not a launched token: it runs other code. Do not send anything to it.', true); }
+    else {
+      const me = saved('me'), [l, h, m] = await Promise.all([read(a, 'trades'), me ? read(a, 'balance_of', me) : null, read(a, 'balance_of', t.maker)]); if (open !== a) return;
+      trades = Array.from({length: l.length / 73}, (_, i) => { const b = l.subarray(i * 73, i * 73 + 73), n = (k) => num(b, 33 + k * 8); return {side: b[0], who: hex(b.subarray(1, 33)), time: Number(n(0)), coins: n(1), tokens: n(2), after: n(3), left: n(4)}; });
+      mine = h && num(h, 0); t.makerHas = num(m, 0); if (!$('v-one').hidden) drawOne();
+    }
+  }
+  if (!open && !$('v-list').hidden) drawList(); done();
+}
+let timer = 0;
+async function start() {
+  clearTimeout(timer); $('node').value = node; $('pad').value = pad; const t = link.get('t') || ''; if (isAddr(t) && !tokens.size) { open = t; view('one'); }
+  const turn = async (first) => { let ok = false;
+    try { await look(first); ok = true; if (first && pad) { saved('node', node); saved('pad', pad); where(); } } catch (e) { $('net').textContent = e instanceof TypeError ? 'The node does not answer' : e.message; }
+    timer = setTimeout(turn, document.hidden ? 5000 : 1800, first && !ok); };
+  await turn(true);
+}
+setInterval(() => { if (open && !$('early').hidden) drawTrade(); }, 1000);
+start();
+</script>
+</body>
+</html>

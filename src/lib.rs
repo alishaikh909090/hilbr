@@ -42,6 +42,8 @@ pub mod inbox;
 #[cfg(test)]
 mod kat;
 pub mod keystore;
+#[cfg(test)]
+mod launch_tests;
 pub mod local;
 pub mod mirror;
 pub mod net;

@@ -41,7 +41,7 @@ const EXPLORER: &str = include_str!("explorer.html");
 const WALLET: &str = include_str!("wallet.html");
 /// Style, scripts and typefaces of the two pages, all from this node: a page that holds keys loads nothing
 /// from another site. The typefaces' names carry a number, as browsers keep them for a year.
-const FILES: [(&str, &str, &[u8]); 15] = [
+const FILES: [(&str, &str, &[u8]); 16] = [
     ("/wallet.js", JS, include_bytes!("wallet.js")),
     ("/ui/ui.css", CSS, include_bytes!("web/ui.css")),
     ("/ui/ui.js", JS, include_bytes!("web/ui.js")),
@@ -77,6 +77,12 @@ const FILES: [(&str, &str, &[u8]); 15] = [
         "/ui/token-1.wasm",
         "application/wasm",
         include_bytes!("../contracts/build/standard_token.wasm"),
+    ),
+    // and for a token that is its own market
+    (
+        "/ui/launch-1.wasm",
+        "application/wasm",
+        include_bytes!("../contracts/build/launch.wasm"),
     ),
     ("/ui/sans-1.woff2", WOFF2, include_bytes!("web/sans.woff2")),
     ("/ui/mono-1.woff2", WOFF2, include_bytes!("web/mono.woff2")),
@@ -898,6 +904,7 @@ mod tests {
             ("EXCHANGE", "/ui/exchange-1.wasm"),
             ("COLLECTION", "/ui/collection-1.wasm"),
             ("TOKEN", "/ui/token-1.wasm"),
+            ("LAUNCH", "/ui/launch-1.wasm"),
         ] {
             let hash = hex::encode(sha3(get(file)));
             // the list and the name of the file stand in one line
@@ -910,6 +917,17 @@ mod tests {
                 "{list} in ui.js needs {hash}"
             );
         }
+    }
+
+    /// The app shows only tokens with the code it knows.
+    #[test]
+    fn the_launchpad_app_knows_its_contract() {
+        let hash = hex::encode(sha3(include_bytes!("../contracts/build/launch.wasm")));
+        let app = include_str!("../apps/launchpad/index.html");
+        assert!(
+            app.contains(&format!("const CODES = ['{hash}'")),
+            "CODES in apps/launchpad/index.html needs {hash}"
+        );
     }
 
     #[test]

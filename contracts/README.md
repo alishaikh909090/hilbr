@@ -108,8 +108,8 @@ Examples in `examples/`: **counter**, **token** (fixed-supply fungible token: `t
 `balance_of`, `name`, `total_supply`), **piggybank** (holds real coins: `deposit` with coins
 attached, `withdraw` your own), **dripper** (a token faucet that calls the token),
 **counter_v2** (an upgrade of counter), **standard_token** (a token of the standard), **multisig** (a wallet several people own together),
-**timelock** (coins or tokens somebody gets later), **escrow** (buying from a stranger), **collection** (things that exist once) and **exchange** (one
-token for another).
+**timelock** (coins or tokens somebody gets later), **escrow** (buying from a stranger), **collection** (things that exist once), **exchange** (one
+token for another), **launch** (a token that is its own market) and **launchpad** (the list of those; the app is [apps/launchpad](../apps/launchpad/README.md)).
 
 **To make a token, start from `standard_token`**, not from `token`: it follows QTS-1 ([TOKEN_STANDARD.md](TOKEN_STANDARD.md)), so the
 wallet and the explorer show and send it like coins. The crate `token/` has the bookkeeping for tokens with rules of their own.
@@ -218,7 +218,7 @@ Gas with these builds: escrow `open` 465,000 (tokens: 1,100,000), `accept`, `dis
 
     rustup target add wasm32-unknown-unknown
     ./build.sh            # writes build/counter.wasm, counter_v2.wasm, token.wasm, piggybank.wasm, dripper.wasm, standard_token.wasm,
-                          # multisig.wasm, timelock.wasm, escrow.wasm, collection.wasm, exchange.wasm
+                          # multisig.wasm, timelock.wasm, escrow.wasm, collection.wasm, exchange.wasm, launch.wasm, launchpad.wasm
 
 Without the wasm target, `build.sh` compiles Rust's core library from source instead (needs the
 `rust-src` component). The `.wasm` files in `build/` are the ones the tests and `qchain selftest` use.

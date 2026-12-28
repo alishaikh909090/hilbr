@@ -123,6 +123,8 @@ four web-apps bash tests/web_net.sh apps_ui.py
 four web-file bash tests/web_net.sh wallet_file_ui.py
 four web-about bash tests/web_net.sh about_ui.py
 four web-make-token bash tests/web_net.sh make_token_ui.py
+r p6-launchpad env QCHAIN_NEW_CHAIN_PROTOCOL=6 bash tests/web_net.sh launchpad_ui.py
+r p6-launchpad-load env QCHAIN_NEW_CHAIN_PROTOCOL=6 USERS=300 bash tests/web_net.sh launchpad_load.mjs
 r p6-board env QCHAIN_NEW_CHAIN_PROTOCOL=6 bash tests/web_net.sh board_ui.py
 r p6-board-load env QCHAIN_NEW_CHAIN_PROTOCOL=6 USERS=600 RATES=10,30 SECS=10 bash tests/web_net.sh board_load.mjs
 r fuzz env SECS="$QCHAIN_FUZZ_SECS" bash fuzz/run-all.sh

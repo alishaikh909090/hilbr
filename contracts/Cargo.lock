@@ -48,6 +48,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "launch"
+version = "0.1.0"
+dependencies = [
+ "qchain-sdk",
+ "qchain-token",
+]
+
+[[package]]
+name = "launchpad"
+version = "0.1.0"
+dependencies = [
+ "qchain-sdk",
+]
+
+[[package]]
 name = "multisig"
 version = "0.1.0"
 dependencies = [

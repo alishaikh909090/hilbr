@@ -1,5 +1,18 @@
 # Release notes
 
+## v0.40.0 — a launchpad (no rule changed)
+
+Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions.
+
+- **`apps/launchpad`**: anybody makes a token with a name and a picture in one signature, and everybody can buy and sell it from then on. Needs a chain of protocol 6.
+- **`launch`**, a new example contract: a token of the standard that is its own market. The maker gets none; nobody can take the coins out; 1 % fee, half for the maker,
+  half for all who hold it; the first minute costs more, against programs that buy everything. **`launchpad`** is the list of them.
+- **The wallet launches such a token when an app asks** (`#launch-…`), but only with the code it has in its own list, and shows trades with it in whole tokens.
+- Buttons in `apps/board` had the browser's small type.
+- **Run on this version, all passed:** 380 unit tests, selftest, fmt, clippy; the page tests of the wallet, the explorer and both apps; the load tests (1,500 people on one
+  new token); `testnet-public`, `wallet_contracts_e2e`, `template`, `source_check`. Nothing in the node's network or consensus code changed, so the attack and network
+  tests were not run again since v0.39.0.
+
 ## v0.39.0 — the first app, and the bug it found (no rule changed)
 
 Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions. **Update public nodes and validators:** F80 is in all versions before.
