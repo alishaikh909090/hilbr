@@ -1,0 +1,22 @@
+# The contract of the Hilbr Board, made from contracts/template. build.sh writes board.wasm.
+[workspace]
+
+[package]
+name = "board"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+qchain-sdk = { path = "../../contracts/sdk" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true # a sum that is too large ends the call instead of starting again at 0

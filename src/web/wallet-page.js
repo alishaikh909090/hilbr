@@ -111,12 +111,12 @@ const whole = (id, zero) => {
   return n;
 };
 /** Shows what is about to be signed. Nothing is signed before this is answered with yes. */
-function review(title, rows, warn, yes) {
+function review(title, rows, warn, yes, asked) {
   $('cf-title').textContent = title;
   $('cf-rows').innerHTML = rows.filter(Boolean).map(([k, v, big]) => `<dt>${esc(k)}</dt><dd${big ? ' class="total"' : ''}>${v}</dd>`).join('');
   $('cf-warn').textContent = warn || ''; $('cf-warn').classList.toggle('hide', !warn);
   $('cf-yes').textContent = yes || 'Sign and send';
-  const d = $('cf'); d.returnValue = 'no'; d.showModal(); $('cf-yes').focus();
+  const d = $('cf'); d.returnValue = 'no'; d.showModal(); (asked ? d.querySelector('[value=no]') : $('cf-yes')).focus();
   return new Promise((ok) => { d.onclose = () => ok(d.returnValue === 'yes'); });
 }
 const party = (a, sq) => `<span class="to-line" style="justify-content:flex-end;color:inherit;font-size:16px">${mark(a, 24, sq)}<span>${called(a) ? `<b>${esc(called(a))}</b><br>` : ''}<span class="mono break">${esc(a)}</span></span></span>`;
@@ -125,13 +125,14 @@ const party = (a, sq) => `<span class="to-line" style="justify-content:flex-end;
 async function trial(k) {
   try {
     const r = await api('/api/try', {method: 'POST', body: JSON.stringify({contract: k.contract, method: k.method, input: toHex(k.input), amount: k.amount, caller: keys.address})});
-    if (!r.ok) return {gas: k.gas, why: r.error.replace(/^abort: /, '')};
-    const step = Math.max(MONEY.gas_per_unit, 10000);
+    const step = Math.max(MONEY.gas_per_unit, 10000), poor = !r.ok && /too few coins/.test(r.error);
+    if (!r.ok && !poor) return {gas: k.gas, why: r.error.replace(/^abort: /, '')};
+    // too poor for it, but it would work: then `send` says what it really needs, not what the dearest call would
     return {deposit: r.deposit || 0, gas: Math.min(Q.MAX_TX_GAS, Math.ceil((r.gas_used * 1.25 + 20000) / step) * step)};
   } catch { return null; }
 }
 /** `exact`: somebody wrote down how much gas to buy. */
-async function send(kind, label, rows, {fee = MONEY.min_fee, spends = 0, warn, yes, to, exact} = {}) {
+async function send(kind, label, rows, {fee = MONEY.min_fee, spends = 0, warn, yes, to, exact, asked} = {}) {
   try {
     say('m-act', 'Asking the network…');
     await refresh(true);
@@ -145,7 +146,7 @@ async function send(kind, label, rows, {fee = MONEY.min_fee, spends = 0, warn, y
     spends += Math.max(0, dep);
     if (spends + fee > acct.balance) throw new Error(`Not enough coins: this needs ${money(spends + fee)}, you have ${money(acct.balance)}.`);
     say('m-act', '');
-    if (!await review(label, [...rows, ['Network fee', `${inCoins(fee)}${usual() && `<br><small>${usual()}</small>`}`], dep && [dep > 0 ? 'Deposit for storage' : 'Deposit you get back', inCoins(Math.abs(dep))], ['You have after it', inCoins(acct.balance - spends - fee + Math.max(0, -dep))]], warn, yes) || !seed) return;
+    if (!await review(label, [...rows, ['Network fee', `${inCoins(fee)}${usual() && `<br><small>${usual()}</small>`}`], dep && [dep > 0 ? 'Deposit for storage' : 'Deposit you get back', inCoins(Math.abs(dep))], ['You have after it', inCoins(acct.balance - spends - fee + Math.max(0, -dep))]], warn, yes, asked) || !seed) return;
     way(0, 'Signing…');
     await new Promise((r) => setTimeout(r, 30)); // lets the page draw before the signature takes the processor
     const nonce = acct.nonce + acct.pending;
@@ -220,6 +221,32 @@ $('s-people').onclick = (e) => {
   rename(b.dataset.unname, ''); if (clean('s-to') === b.dataset.unname) $('s-to').dispatchEvent(new Event('input'));
 };
 
+/* ---------- another page asks for a call: #call-<contract>-<method>-<input as hex>-<coins> ---------- */
+const CALL = /^#call-([0-9a-fA-F]{64})-([A-Za-z_][A-Za-z0-9_]{0,63})-((?:[0-9a-f]{2}){0,8192})-(\d{1,12}(?:\.\d{1,6})?)$/;
+let appAsks = false;
+/** Shows what an app wants. Nothing happens unless the owner reads it and signs; the key that Enter presses is "Not now". */
+async function fromApp(text) {
+  const m = CALL.exec(text); if (!m) return false;
+  history.replaceState(null, '', location.pathname); // so that the same link works again
+  if (appAsks || $('cf').open || $('pd').open) return true; // one at a time: a page cannot put another question under the reader's finger
+  appAsks = true;
+  try {
+    tab('contract');
+    const c = Q.readAddress(m[1]), method = m[2], input = m[3], amount = unitsOf(m[4]);
+    if (!isAddr(c) || amount === null) throw new Error('The app sent a link with a mistake in it. Nothing was signed.');
+    say('m-act', 'An app asks for something. Looking at the contract…');
+    let con; try { con = await api('/api/contract/' + c); } catch { throw new Error('The app asks for a contract that is not on this network. Nothing was signed.'); }
+    const about = About.method(con.about, method), rows = about && About.rows(about.args, input, {link: (a) => party(a)});
+    const says = con.about && con.about.text ? `“${esc(About.safe(con.about.text))}”` : '';
+    const x = await send({type: 'call', contract: c, method, input: Uint8Array.from(input.match(/../g) || [], (h) => parseInt(h, 16)), amount, gas: MONEY.decimals ? 4e6 : 2e6}, `An app asks: ${About.plain(method)}?`,
+      [['Coins you send along', inCoins(amount), true], ...(rows || [input && ['Values', `<span class="mono break">${esc(input)}</span>`]]), about && about.text && ['What it does', `“${esc(About.safe(about.text))}”`], ['Contract', party(c, true)], says && ['It says of itself', says]],
+      {fee: gasFee(MONEY.decimals ? 4e6 : 2e6), spends: amount, asked: true, yes: 'Sign it', to: c,
+        warn: `Another page wrote this, not your wallet. ${rows ? '' : 'The contract does not explain these values, so you cannot see here what they do. '}${con.known ? '' : "The words are the contract's own, and nobody has checked them. "}${con.admin ? `${short(con.admin)} can replace its code. ` : ''}Sign only if you just asked the app for exactly this.`});
+    await outcome(x, () => 'Done. You can go back to the app.', 'The contract refused it');
+  } catch (e) { say('m-act', sentence(e.message), 'bad'); } finally { appAsks = false; }
+  return true;
+}
+
 /* ---------- a link that asks for a payment ---------- */
 const PAY = /#pay-([0-9a-fA-F]{64})(?:-(\d{1,12}(?:\.\d{1,6})?))?$/;
 /** Fills the form in from such a link. It never sends. */
@@ -232,7 +259,7 @@ function fromLink(text) {
   say('m-act', isAddr(a) ? `A link filled this in${m[2] ? `: it asks for ${$('s-amt').value} coins` : ''}. Pay only if you know who sent it to you.` : 'The address in this link has a mistake in it. Ask for the link again.', isAddr(a) ? '' : 'bad');
   return true;
 }
-addEventListener('hashchange', () => { if (keys && acct) fromLink(location.hash); });
+addEventListener('hashchange', () => { if (keys && acct && !fromLink(location.hash)) fromApp(location.hash); });
 $('b-ask').onclick = async () => {
   const v = $('r-amt').value.replace(/[, ]/g, ''), n = v ? unitsOf(v) : 0;
   if (v && !n) { $('r-hint').textContent = 'This is not an amount of coins.'; return $('r-amt').focus(); }
@@ -720,7 +747,7 @@ $('field').innerHTML = mark(a, 290);
   $('addr-short').textContent = short(a, 8, 6); $('me-copy').innerHTML = copyBtn(shown, 'Copy address');
   $('addr').textContent = shown; $('addr-copy').innerHTML = `<button type="button" class="btn" data-copy="${shown}">Copy address</button>`; $('qr').innerHTML = qrSvg(shown); const pk = toHex(keys.publicKey); $('pk').textContent = pk; $('pk-copy').innerHTML = `<button type="button" class="btn" data-copy="${pk}">Copy public key</button>`;
   $('more').dataset.at = '/#/address/' + a; setNode(NODE); say('m-top', '');
-  const asked = PAY.test(location.hash) && location.hash;
+  const asked = (PAY.test(location.hash) || CALL.test(location.hash)) && location.hash;
   const link = /^#shared-([0-9a-f]{64})$/.exec(location.hash);
   const app = /^#(pool|items)-([0-9a-f]{64})$/.exec(location.hash);
   const con = /^#contract-([0-9a-f]{64})(?:-([a-z0-9_]+))?$/.exec(location.hash);
@@ -734,7 +761,7 @@ $('field').innerHTML = mark(a, 290);
   drawPeople();
   show('main'); lastUse = Date.now();
   await Promise.all([refresh(), loadVals()]);
-  if (asked) fromLink(asked);
+  if (asked && !fromLink(asked)) fromApp(asked); // shown when the page is ready
   clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
 }
 

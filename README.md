@@ -1,4 +1,4 @@
-# Hilbr: post-quantum proof-of-stake L1 prototype (v0.38.0)
+# Hilbr: post-quantum proof-of-stake L1 prototype (v0.39.0)
 
 > **Hilbr** was called qchain until December 2026. The program, its files and settings still say `qchain`; they change when the rules of protocol 6 are fixed. The text inside signatures stays `qchain/…`, since nobody sees it.
 
@@ -132,6 +132,8 @@ Pages, documents, fuzzing
     bash tests/web_net.sh token_ui.py   # tokens in both pages: sending, false names, invented events
     bash tests/web_net.sh wallet_file_ui.py  # the wallet as a file, with a node that lies
     bash tests/web_net.sh shared_ui.py  # a shared wallet used by three people, and a node that lies to one of them
+    QCHAIN_NEW_CHAIN_PROTOCOL=6 bash tests/web_net.sh board_ui.py    # an app outside the node, apps/board, that asks the wallet; also dishonest ones
+    QCHAIN_NEW_CHAIN_PROTOCOL=6 USERS=600 bash tests/web_net.sh board_load.mjs    # hundreds of people on that app at the same moment, every coin compared
     bash tests/web_net.sh make_token_ui.py    # two tokens and a pool made with the wallet's buttons, every swap worked out a second time
     bash tests/web_net.sh apps_ui.py    # swapping and collections used by two people, a price that moves, and addresses with a typing mistake
     bash tests/web_net.sh about_ui.py   # contracts that describe themselves, as forms in both pages, and one whose words try to be HTML

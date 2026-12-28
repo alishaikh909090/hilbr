@@ -1,0 +1,8 @@
+qchain-about 1
+A notice board. Anybody can write on it, and coins given to a post go to its writer at once: the board keeps none.
+write init()
+write post(words text) -> number u64: Write something, at most 500 bytes
+write tip(number u64) +coins: Give the coins sent along to the writer of this post
+write remove(number u64): Take your own post down
+read count() -> posts u64: How many were ever written
+read page(before u64, most u64) -> posts bytes: The newest posts below a number, for programs

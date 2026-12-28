@@ -215,8 +215,23 @@ impl Relay {
         }
     }
 
-    /// What to ask of whom now.
+    /// Was `pid` asked for this one, and it is still missing?
+    pub fn is_asked(&self, pid: u64, id: &Hash) -> bool {
+        (self.wanted.get(id)).is_some_and(|w| w.asked.is_some_and(|a| a.0 == pid))
+    }
+
+    #[cfg(test)]
     pub fn asks(&mut self, now: Instant) -> Vec<(u64, Vec<Hash>)> {
+        self.asks_within(now, |_| usize::MAX)
+    }
+
+    /// What to ask of whom now, of nobody more than `room` says. What this node asks for counts against the rate limit of the one who answers, so
+    /// it must not ask for more than that allows: it would cut off an honest peer for doing what it was asked to (AUDIT_PREP F80).
+    pub fn asks_within(
+        &mut self,
+        now: Instant,
+        room: impl Fn(u64) -> usize,
+    ) -> Vec<(u64, Vec<Hash>)> {
         let mut r = vec![];
         // those that are known come first, so that they are asked for what others say they have, too
         let mut order: Vec<(bool, u64)> = (self.lines.iter())
@@ -227,9 +242,10 @@ impl Relay {
             let l = self.lines.get_mut(&pid).expect("just seen");
             let pid = &pid;
             let mut later = vec![];
-            let free = l.window.saturating_sub(l.out);
+            let room = room(*pid);
+            let free = l.window.saturating_sub(l.out).min(room);
             // a few at a time, not one message for each that arrives
-            if l.row.is_empty() || (free < l.window / 4 && l.out > 0) {
+            if l.row.is_empty() || free == 0 || (free < l.window / 4 && l.out > 0) {
                 continue;
             }
             let mut ids = vec![];
@@ -368,6 +384,25 @@ mod tests {
         assert_eq!(r.arrived(&id(200), at(2100)), [1]);
         assert!(r.asks(at(2100)).is_empty() && r.arrived(&id(200), at(2100)).is_empty());
         check(&r);
+    }
+
+    #[test]
+    fn nobody_is_asked_for_more_than_he_may_send() {
+        let t = Instant::now();
+        let mut r = Relay::default();
+        r.announced(1, true, ids(0..40), |_| false, t);
+        assert!(r.asks_within(t, |_| 0).is_empty());
+        let a = r.asks_within(t, |_| 5);
+        assert_eq!((a.len(), a[0].1.len()), (1, 5));
+        assert!(r.is_asked(1, &a[0].1[0]) && !r.is_asked(2, &a[0].1[0]));
+        // the rest is not forgotten: another who has it may bring it, or the same one later
+        r.announced(2, true, ids(0..40), |_| false, t);
+        let b = r.asks_within(t, |p| if p == 1 { 0 } else { 100 });
+        assert_eq!((b.len(), b[0].0, b[0].1.len()), (1, 2, WINDOW.0));
+        assert!(b[0].1.iter().all(|i| !a[0].1.contains(i)));
+        check(&r);
+        r.arrived(&b[0].1[0], t);
+        assert!(!r.is_asked(2, &b[0].1[0]));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# Hilbr architecture (v0.38.0)
+# Hilbr architecture (v0.39.0)
 
 ## 1. Source map
 
@@ -151,7 +151,7 @@ added: it would put a Bitcoin signing key and a Bitcoin RPC credential inside a 
 ## 7. Networking limits
 
 Inbound connections 128, outbound 16, per-peer rate limit 500 msg/s (nodes) / 50 msg/s (clients) with a
-60 s ban on exceed, send queue 4096 messages and 32 MB (slow peers are dropped), 64 messages or 512 KB of a stranger waiting to be read, mempool 10,000 txs (`--mempool`; then the one worth least goes) / 64 per sender,
+60 s ban on exceed (transactions a node asked for and could use do not count, and it asks for no more than fits, F80), send queue 4096 messages and 32 MB (slow peers are dropped), 64 messages or 512 KB of a stranger waiting to be read, mempool 10,000 txs (`--mempool`; then the one worth least goes) / 64 per sender,
 frames 16 KB before the handshake completes and 16 MB after (buffers grow as bytes arrive), sync batches
 of 200 blocks and at most 2 MiB, one at a time for each peer and two for each address, future-round state bounded per validator. Costly requests count for more
 in the rate limit (`View` 10, `GetBlocks` 20, `GetValidators` 5). Per-IP limits count IPv6 per /64.

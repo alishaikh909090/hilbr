@@ -1007,7 +1007,15 @@ impl Node {
             self.gave_up = now;
             self.relay.give_up(now);
         }
-        for (pid, ids) in self.relay.asks(now) {
+        // half of what a peer may send is left for everything else, and for what was asked for and is still on its way
+        let peers = &self.peers;
+        let room = |pid: u64| {
+            let Some(p) = peers.get(&pid) else { return 0 };
+            let (rate, burst) = RATE_NODE;
+            let now = (p.tokens + p.refill.elapsed().as_secs_f64() * rate).min(burst);
+            (now - burst / 2.0).max(0.0) as usize
+        };
+        for (pid, ids) in self.relay.asks_within(now, room) {
             self.send(pid, Msg::GetTxs(ids));
         }
     }
@@ -2520,14 +2528,20 @@ impl Node {
         }
     }
 
-    fn on_tx(&mut self, tx: Tx, from: u64) {
+    /// True if it was new here and could be used.
+    fn on_tx(&mut self, tx: Tx, from: u64) -> bool {
+        let before = self.mempool.len();
         match self.admit_tx(tx, Some(from)) {
-            Ok(m) => self.reply_client(from, m),
+            Ok(m) => {
+                self.reply_client(from, m);
+                self.mempool.len() > before
+            }
             Err(w) => {
                 self.reply_client(from, format!("rejected: {w}"));
                 if w == BAD_SIGNATURE || w.contains(BAD_EVIDENCE) {
                     self.wrong(Some(from), COST_BAD_SIGNATURE);
                 }
+                false
             }
         }
     }
@@ -2918,7 +2932,9 @@ impl Node {
                     }
                 }
             }
-            Msg::Tx(tx) => self.on_tx(tx, pid),
+            Msg::Tx(tx) => {
+                self.on_tx(tx, pid);
+            }
             Msg::Proposal {
                 block,
                 round,
@@ -2950,7 +2966,14 @@ impl Node {
             Msg::Txs(txs, gone) => {
                 self.relay.refused(pid, &gone);
                 for tx in txs {
-                    self.on_tx(tx, pid);
+                    // what this node asked for and could use is no flood, however much it is: the node that many people use has the most (F80)
+                    let wanted = self.relay.is_asked(pid, &tx.id());
+                    if self.on_tx(tx, pid)
+                        && wanted
+                        && let Some(p) = self.peers.get_mut(&pid)
+                    {
+                        p.tokens = (p.tokens + 1.0).min(RATE_NODE.1);
+                    }
                 }
             }
             Msg::GetBlockTxs { block, want } => self.on_get_block_txs(pid, block, want),

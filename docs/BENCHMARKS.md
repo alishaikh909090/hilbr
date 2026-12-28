@@ -1,4 +1,4 @@
-# Benchmarks (v0.19.2 – v0.38.0)
+# Benchmarks (v0.19.2 – v0.39.0)
 
 Every number here was measured and the raw output is kept next to this file. None of it is a claim about
 a network of separate machines: **all four validators and the load client ran on one 2-vCPU machine**, so
@@ -806,6 +806,23 @@ With 30 validators on two cores the blocks carried about 25 of the 30 votes (168
 
 `tests/routes.py`, six validators, each with an address of its own: 68 kB for each validator and block when all are connected (460 kB when everything goes to everybody). After all connections but those of a line 0-1-2-3-4-5
 were cut without warning, three more blocks were final everywhere after 8 s (3 s the old way), and then blocks took 1.2 s, all in round 0. A validator that sent two votes to two different nodes was slashed after 1 s.
+
+## An app with many people (v0.39.0, `tests/board_load.mjs`)
+
+`apps/board`: posts and tips, all calls of one contract. 1,500 people with a wallet each, four validators, the load and the network on one machine with
+two cores, protocol 6. Everything was handed to one node. Single runs, no averages.
+
+| | v0.38.0 | v0.39.0 |
+|---|---|---|
+| 4,500 posts at the same moment: all final after | 72.9 s | 25.6 s |
+| Longest time between two blocks with calls | 30.7 s (F80) | 1.7 s |
+| 4,500 tips at the same moment, 2,249 to one post | not reached | 26.1 s, 172 a second |
+| Steady 10, 30, 60 posts a second: from handing in to final, median | not measured | 0.61, 0.60, 0.74 s |
+| The same, 95 % within | not measured | 1.07, 1.07, 1.33 s |
+| A page of 20 posts read, median, with 10 readers | not measured | 1 ms |
+
+All posts and coins were right in every run, before and after the fix. What limits it is the block, not the computer: a block takes 100 million gas and
+a post buys 0.43 million, so 232 fit into one, about 170 to 190 a second. A post costs 0.43 coins and a deposit of 0.2 to 0.6 that comes back with `remove`.
 
 ## Earlier measurements (other machines)
 

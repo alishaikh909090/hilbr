@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- one file, nothing loaded from anywhere; it talks only to the node one names -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src http: https:; base-uri 'none'; form-action 'none'">
+<title>Hilbr Board</title>
+<style>
+:root{color-scheme:light;--wall:#d8c3a0;--wall-2:#cdb58d;--ink:#2b2117;--soft:#6a5844;--paper:#fffdf7;--edge:#0000001f;--pin:#b3262e;--go:#0a3238;--go-ink:#f2fbf9;--coin:#9a5b00;--coin-bg:#ffe9bf;--bad:#9b1c26}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);font:17px/1.5 "Avenir Next","Segoe UI",Seravek,"Helvetica Neue",Arial,sans-serif;background:var(--wall) repeating-linear-gradient(32deg,transparent 0 7px,#b99c6c26 7px 8px,transparent 8px 15px)}
+.wrap{max-width:1160px;margin:auto;padding:0 22px}
+header{padding:34px 0 24px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(34px,6vw,58px);line-height:1;letter-spacing:-.03em;margin:0;font-weight:700}
+#net{color:var(--soft);text-align:right;font-size:15px}
+form.new{background:var(--paper);border-radius:3px;box-shadow:0 1px 0 #fff inset,0 10px 26px #4a35172e;padding:20px 22px 18px;margin-bottom:30px}
+label{display:block;font-weight:600}
+textarea,input{width:100%;font:inherit;color:inherit;border:0;background:none;border-bottom:2px solid #d9cdb6;padding:10px 0;margin-top:4px;border-radius:0}
+textarea{resize:vertical;min-height:84px;font-size:21px;line-height:1.4}
+textarea:focus,input:focus{outline:0;border-color:var(--go)}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px}.row .far{margin-left:auto}
+button{font:600 16px/1 inherit;font-family:inherit;border:0;border-radius:6px;padding:14px 20px;cursor:pointer;background:var(--go);color:var(--go-ink)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+.soft{color:var(--soft);font-size:15px}
+#say{min-height:24px;font-weight:600}#say.bad{color:var(--bad)}
+#posts{columns:3 310px;column-gap:20px;padding-bottom:30px}
+article{break-inside:avoid;background:var(--paper);margin:0 0 20px;padding:26px 20px 14px;border-radius:2px;box-shadow:0 1px 1px var(--edge),0 9px 20px #4a351724;position:relative}
+article::before{content:"";position:absolute;top:9px;left:50%;width:11px;height:11px;border-radius:50%;background:var(--pin);box-shadow:0 3px 3px #0004,inset 2px 2px 2px #fff6}
+article p{margin:0 0 14px;font-size:19px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
+.by{display:flex;gap:9px;align-items:center;font-size:14.5px;color:var(--soft)}
+.by i{width:22px;height:22px;border-radius:5px;flex:none}
+.by a{color:inherit;font-family:ui-monospace,Consolas,Menlo,monospace}
+.tips{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:12px;border-top:1px dashed #d9cdb6;padding-top:11px}
+.tips b{margin-right:auto;color:var(--coin)}
+.tips button{background:var(--coin-bg);color:var(--coin);padding:11px 13px;font-size:15px}
+@media (hover:hover){.tips button:hover{background:#ffdc98}}
+.fresh{animation:pin .5s cubic-bezier(.2,1.3,.5,1)}
+@keyframes pin{from{transform:scale(1.12) rotate(-2deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fresh{animation:none}}
+#more{display:block;margin:0 auto 50px}#more[hidden]{display:none}
+details{padding:0 0 40px;color:var(--soft);font-size:15px}summary{cursor:pointer;padding:10px 0}
+.none{font-size:21px;column-span:all}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>The board</h1><div id="net" role="status">Looking for the network…</div></header>
+  <form class="new" id="new"><label for="text">Write on it</label><textarea id="text" placeholder="Something everybody may read"></textarea>
+    <div class="row"><button id="b-post">Pin it up</button><span class="soft" id="left">500 left</span><span class="soft far">Your wallet opens and shows what you sign. Your key stays there.</span></div>
+    <div class="row"><span id="say" role="status"></span></div></form>
+  <main id="posts"></main>
+  <button id="more" hidden>Older posts</button>
+  <details id="where"><summary>Which network?</summary>
+    <label>Address of a Hilbr node<input id="node" spellcheck="false" autocomplete="off"></label><br>
+    <label>Address of the board's contract<input id="board" spellcheck="false" autocomplete="off"></label>
+    <div class="row"><button id="b-where" type="button">Use these</button></div></details>
+</div>
+<script>
+'use strict';
+// The whole app: it reads the contract through a node, and asks the reader's wallet for everything that changes something. It never sees a key.
+const $ = (id) => document.getElementById(id), LIMIT = 500, SIZE = 20;
+const saved = (k, v) => { try { if (v !== undefined) localStorage.setItem('board.' + k, v); return localStorage.getItem('board.' + k) || ''; } catch { return ''; } };
+const link = new URLSearchParams(location.hash.slice(1));
+let node = (link.get('node') || saved('node') || 'http://127.0.0.1:8080').replace(/\/+$/, ''), board = (link.get('board') || saved('board')).toLowerCase();
+let coin = 1, posts = new Map(), next = 0, count = 0, waiting = null, wallet = null, height = 0;
+
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const bytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
+const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return hex(b); };
+const num = (b, at) => Number(new DataView(b.buffer, b.byteOffset).getBigUint64(at, true));
+const say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; };
+const coins = (n) => (n / coin).toLocaleString('en-US', {maximumFractionDigits: 6});
+async function api(path, body) {
+  const r = await fetch(node + '/api/' + path, body && {method: 'POST', body: JSON.stringify(body)});
+  const v = await r.json().catch(() => ({})); if (!r.ok) throw new Error(v.error || 'The node answered ' + r.status); return v;
+}
+async function read(method, input = '') {
+  const r = await api('view', {contract: board, method, input}); if (!r.ok) throw new Error(r.error); return bytes(r.return);
+}
+/** One page of posts below a number: [posts, where it stopped]. */
+async function page(before) {
+  const b = await read('page', u64(before) + u64(SIZE)), out = [];
+  for (let at = 8; at < b.length;) {
+    const n = num(b, at), len = num(b, at + 8), p = b.subarray(at + 16, at + 16 + len); at += 16 + len;
+    out.push({n, by: hex(p.subarray(0, 32)), time: num(p, 32), tips: num(p, 40), times: num(p, 48), text: new TextDecoder().decode(p.subarray(56))});
+  }
+  return [out, num(b, 0)];
+}
+function ago(s) {
+  const d = Math.max(0, Date.now() / 1000 - s);
+  return d < 60 ? 'just now' : d < 3600 ? Math.floor(d / 60) + ' min ago' : d < 86400 ? Math.floor(d / 3600) + ' h ago' : new Date(s * 1000).toLocaleDateString();
+}
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function card(p) {
+  const pic = el('i'), a = p.by; pic.style.background = `conic-gradient(from ${parseInt(a.slice(0, 2), 16)}deg,hsl(${parseInt(a.slice(2, 5), 16) % 360} 55% 42%) 50%,hsl(${parseInt(a.slice(5, 8), 16) % 360} 60% 68%) 0)`;
+  const by = el('div', {className: 'by'}, pic, el('a', {href: `${node}/#/address/${a}`, target: '_blank', rel: 'noopener noreferrer', title: a, textContent: a.slice(0, 6) + '…' + a.slice(-4)}), el('span', {className: 'when'}));
+  const tips = el('div', {className: 'tips'}, el('b'), ...[1, 5, 20].map((c) => el('button', {type: 'button', textContent: `Give ${c}`, title: `Give ${c} ${c === 1 ? 'coin' : 'coins'} to the writer`, onclick: () => tip(p.n, c)})));
+  const e = el('article', {}, el('p', {textContent: p.text}), by, tips); e.dataset.n = p.n; return e;
+}
+function draw(fresh) {
+  const box = $('posts'), list = [...posts.values()].sort((a, b) => b.n - a.n), at = new Map([...box.querySelectorAll('article')].map((e) => [+e.dataset.n, e]));
+  box.querySelector('.none')?.remove();
+  for (const [n, e] of at) if (!posts.has(n)) e.remove();
+  list.forEach((p, i) => {
+    let e = at.get(p.n); if (!e) { e = card(p); if (fresh) e.classList.add('fresh'); }
+    e.querySelector('.when').textContent = ago(p.time);
+    e.querySelector('b').textContent = p.tips ? `${coins(p.tips)} coins from ${p.times} ${p.times === 1 ? 'tip' : 'tips'}` : 'No tips yet';
+    if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null);
+  });
+  if (!list.length) box.append(el('div', {className: 'none', textContent: 'The board is empty. Yours would be the first.'}));
+  $('more').hidden = next <= 1;
+}
+async function look(first) {
+  if (!/^[0-9a-f]{64}$/.test(board)) { $('where').open = true; $('net').textContent = 'No board chosen yet'; return; }
+  const [s, c] = await Promise.all([api('status'), read('count')]); coin = s.coin || 1; height = s.height; count = num(c, 0);
+  const [l, stop] = await page(count + 1), low = stop;
+  for (const n of posts.keys()) if (n >= low && !l.some((p) => p.n === n)) posts.delete(n); // taken down
+  if (first || ![...posts.keys()].some((n) => n >= low)) { posts = new Map(); next = low; }
+  for (const p of l) posts.set(p.n, p);
+  $('net').textContent = `${count.toLocaleString('en-US')} written so far, block ${height.toLocaleString('en-US')}`; draw(!first); done();
+}
+
+/* ---------- asking the wallet: a link names the call, the wallet shows it, the owner signs or does not ---------- */
+function ask(method, input, amount, what) {
+  const url = `${node}/wallet#call-${board}-${method}-${input}-${amount}`;
+  wallet = window.open(url, 'hilbr-wallet', 'width=1180,height=860');
+  if (!wallet) return say('Your browser kept the wallet from opening. Allow this page to open windows, then try again.', true);
+  waiting = {...what, since: Date.now(), from: count}; say('Your wallet is open. Read what it shows, then sign there.');
+}
+function done() {
+  if (!waiting) return;
+  const w = waiting, p = w.text !== undefined ? [...posts.values()].find((x) => x.n > w.from && x.text === w.text) : posts.get(w.n);
+  if (!p || (w.text === undefined && p.tips <= w.tips)) { if (Date.now() - w.since > 300000) { waiting = null; say(''); } return; }
+  waiting = null; if (w.text !== undefined) { $('text').value = ''; typed(); }
+  say(w.text !== undefined ? `Pinned up. It is number ${p.n}, and nobody but you can take it down.` : 'The coins are with the writer.');
+}
+const typed = () => { const n = LIMIT - new TextEncoder().encode($('text').value.trim()).length; $('left').textContent = n < 0 ? `${-n} too many` : `${n} left`; $('b-post').disabled = n < 0 || n === LIMIT; };
+$('text').oninput = typed; typed();
+$('new').onsubmit = (e) => { e.preventDefault(); const text = $('text').value.trim(); if (text) ask('post', hex(new TextEncoder().encode(text)), 0, {text}); };
+const tip = (n, c) => ask('tip', u64(n), c, {n, tips: posts.get(n).tips});
+$('more').onclick = async () => { $('more').disabled = true; try { const [l, stop] = await page(next); for (const p of l) posts.set(p.n, p); next = stop; draw(); } catch (e) { say(e.message, true); } $('more').disabled = false; };
+$('b-where').onclick = () => { node = $('node').value.trim().replace(/\/+$/, ''); board = $('board').value.trim().toLowerCase(); posts = new Map(); start(); };
+let timer = 0;
+async function start() {
+  clearTimeout(timer); $('node').value = node; $('board').value = board;
+  const turn = async (first) => {
+    let ok = false;
+    try { await look(first); ok = true; if (first && board) { saved('node', node); saved('board', board); } } catch (e) { $('net').textContent = e instanceof TypeError ? 'The node does not answer' : e.message; }
+    timer = setTimeout(turn, 1500, first && !ok);
+  };
+  await turn(true);
+}
+start();
+</script>
+</body>
+</html>

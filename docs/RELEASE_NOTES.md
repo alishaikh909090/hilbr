@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.39.0 — the first app, and the bug it found (no rule changed)
+
+Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions. **Update public nodes and validators:** F80 is in all versions before.
+
+- **F80, High: a node was banned for being popular.** Its peers asked it for the transactions its users had handed in, and then cut it off for 60 s for sending so many. Found with 1,500 people on one app: 30.7 s without a block that carried their calls. Now 1.7 s, and nobody is cut off. What comes unasked or is wrong counts as before. The peers have to be updated for a node to be safe from it.
+- **Apps can ask the wallet.** A page anywhere opens `<node>/wallet#call-<contract>-<method>-<input>-<coins>`. The wallet shows the contract, the values by name, coins and fee, says that another page wrote this, and only its owner can sign. "Not now" is the button that Enter presses, and a second question cannot take the place of the first.
+- **`apps/board`**: a notice board with tips, a contract and one HTML file, made as somebody outside would. Its README says how an app uses the chain.
+- A wallet with too few coins was told the price of the dearest call ("needs 9") instead of that of this one. It says what this one needs.
+- **Run on this version, all passed:** 371 unit tests, selftest, fmt, clippy; attacks (`abuse`, `evil_relay`, `many_peers`, `testnet-byzantine`), broken and slow networks (`net_faults`, `slow_link`), ten minutes together with nodes of v0.35.0 (`soak`), `routes`, `fees`, `testnet-public`, the app (`board_ui`, `board_load`) and the wallet's page tests. Not run again since v0.37.0: the rest of `tests/run-all.sh`.
+
 ## v0.38.0 — a token of one's own with a few clicks (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only the wallet, and one more file that a node hands out.

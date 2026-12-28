@@ -37,7 +37,7 @@ T=(--dir "$D" --node "127.0.0.1:${P}0")
   "$B" call "${T[@]}" --from carol --contract evil --method name
 } > "$D/setup.txt" 2>&1
 for t in "$@"; do
-  API=http://127.0.0.1:$HTTP NODE=127.0.0.1:${P}0 DIR=$D B=$B timeout 300 python3 "tests/$t" || { echo "  FAIL: $t"; BAD=1; }
+  API=http://127.0.0.1:$HTTP NODE=127.0.0.1:${P}0 DIR=$D B=$B timeout 300 $(case $t in *.mjs) echo node;; *) echo python3;; esac) "tests/$t" || { echo "  FAIL: $t"; BAD=1; }
 done
 [ -z "${KEEP:-}" ] || echo "running: http://127.0.0.1:$HTTP, files in $D"
 [ $BAD = 0 ] && echo "WEB PAGES: ALL PASS" || { echo "WEB PAGES: FAILED"; exit 1; }
