@@ -807,6 +807,16 @@ With 30 validators on two cores the blocks carried about 25 of the 30 votes (168
 `tests/routes.py`, six validators, each with an address of its own: 68 kB for each validator and block when all are connected (460 kB when everything goes to everybody). After all connections but those of a line 0-1-2-3-4-5
 were cut without warning, three more blocks were final everywhere after 8 s (3 s the old way), and then blocks took 1.2 s, all in round 0. A validator that sent two votes to two different nodes was slashed after 1 s.
 
+## A day of the new rules on a laptop (v0.35.0, 27 and 28 December 2026)
+
+Four validators of protocol 6 on one Windows laptop, beside the four of the old test chain, 27.7 hours without a restart. Almost nobody used it: 15 transactions.
+
+- 3,323 blocks, all with the votes of at least three of four, and the same on all four nodes; their block files are the same byte for byte.
+- An empty chain makes a block each 30 s: 30.1 s in the middle, 36.9 s at most. Once in all that time a turn ran into its time limit (block 3,046), and the next validator made the block.
+- The new coins are what the rule says, to the last millionth: 2,122,408.089843 after 3,320 blocks, counted a second time from the block times.
+- v0.40.0 executed the blocks again from the start and came to the same state roots.
+- 45 MB of blocks for each node, nearly all of it signatures of empty blocks.
+
 ## One new token that everybody wants (v0.40.0, `tests/launchpad_load.mjs`)
 
 `apps/launchpad`: 1,500 people with a wallet each, all trades with the same contract, four validators, everything on one machine with two cores, protocol 6,

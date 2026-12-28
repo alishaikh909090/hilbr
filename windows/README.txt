@@ -13,6 +13,7 @@ update.bat         build qchain.exe from the repository (or qchain-v0.40.0.tar.g
                    the old files in node-*\legacy-v0.20\. The nodes keep running until build and tests have passed; then it stops them. Start them again after.
 gas-benchmark.bat  how fast contracts run on this laptop (logs\gas-benchmark.log)
 update-and-start.bat  update.bat, testnet-up.bat and new-rules.bat, one after the other
+launchpad.bat      the launchpad (apps/launchpad) on that test chain: opens it in the browser
 new-rules.bat      a test chain of the new rules (protocol 6, a draft) on this laptop alone, in newrules\: http://127.0.0.1:8740
 new-chain.bat      start a fresh contracts chain and deploy the demo contracts (logs\contracts.txt)
 testnet-up.bat     start (or restart) the PERSISTENT testnet in pubnet\: 4 validators on ports
