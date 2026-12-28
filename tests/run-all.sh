@@ -95,6 +95,7 @@ r web-file bash tests/web_net.sh wallet_file_ui.py
 r template bash tests/template.sh
 r source-check bash tests/source_check.sh
 r web-about bash tests/web_net.sh about_ui.py
+r web-make-token bash tests/web_net.sh make_token_ui.py
 old token-index "${OLD241:-}" OLD241 env OLD="${OLD241:-}" bash tests/token_index.sh
 r web-contracts python3 tests/wallet_contracts_e2e.py
 old mixed "${OLD:-}" OLD env HOURS=0.17 EVERY=60 B="$B" B3="${OLD:-}" python3 tests/soak.py "$OUT/soak"
@@ -121,6 +122,7 @@ four web-shared bash tests/web_net.sh shared_ui.py
 four web-apps bash tests/web_net.sh apps_ui.py
 four web-file bash tests/web_net.sh wallet_file_ui.py
 four web-about bash tests/web_net.sh about_ui.py
+four web-make-token bash tests/web_net.sh make_token_ui.py
 r fuzz env SECS="$QCHAIN_FUZZ_SECS" bash fuzz/run-all.sh
 [ $FAILED = 0 ] && say "ALL CHECKS PASSED (what was not run is above)" || say "$FAILED FAILED"
 [ $FAILED = 0 ]

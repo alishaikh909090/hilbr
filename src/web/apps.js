@@ -154,7 +154,7 @@ $('w-part').onclick = act2(async (e) => {
 function drawKinds() {
   const k = kept(), l = tokens.filter((t) => t.standard && trusted(t, k)), html = (first) => (first ? '<option value="">Coins</option>' : '') + l.map((t) => `<option value="${esc(t.address)}">${esc(tokenName(t))} (${esc(short(t.address, 6, 4))})</option>`).join('') + (first ? '' : '<option value="">Coins</option>');
   for (const [id, first] of [['w-ka', true], ['w-kb', false]]) { const was = $(id).value; fill(id, html(first)); if (l.some((t) => t.address === was)) $(id).value = was; }
-  $('w-kinds').textContent = l.length ? '' : 'You need a token for a pool. Add one to your list under Tokens, or make one with a contract.';
+  $('w-kinds').textContent = l.length ? '' : 'You need a token for a pool. Add one to your list under Tokens, or make one there.';
 }
 /** A symbol and a name for the shares: they are tokens themselves. */
 const shareName = (a, b) => { const n = (t) => t ? (t.symbol || 'TOKEN') : 'COIN'; return `str:${(n(a).slice(0, 4) + n(b).slice(0, 4)).toUpperCase().replace(/[^A-Z0-9]/g, '')}LP ${n(a)} ${n(b)} pool`; };
@@ -179,6 +179,27 @@ $('b-w-add2').onclick = act(async () => {
   const p = await readPool(a); keepIn('qchain.pools', a, true); pool = a; poolData = p; poolNames[a] = pairName(p); give = 0; $('w-in').value = ''; $('w-add').open = false; $('w-info').open = true; drawPool(); say('m-act', 'Added. Compare the token contracts below with the ones you mean: anybody can give a token any name.', 'ok');
 });
 $('b-w-forget').onclick = () => { if (confirm('Take it off this page? Your part stays in the pool, and you can add it again by its address.')) { keepIn('qchain.pools', pool, false); pool = poolData = null; loadPool(); } };
+
+/* ---------- a token of one's own ---------- */
+$('t-many').addEventListener('input', () => commas($('t-many')));
+const make = act(async () => {
+  const symbol = $('t-symbol').value.trim().toUpperCase(), name = $('t-name').value.replace(/\s+/g, ' ').trim(), d = Number($('t-parts').value), more = $('t-more').checked;
+  if (!/^[A-Z0-9]{1,10}$/.test(symbol)) throw wrong('t-symbol', 'A symbol has 1 to 10 letters and digits.');
+  if (!name || new TextEncoder().encode(name).length > 32) throw wrong('t-name', 'A name has 1 to 32 characters.');
+  let n; try { n = tokenAmount({symbol, decimals: d}, 't-many'); } catch { throw wrong('t-many', d ? `Say how many there are to be, with at most ${d} digits after the point.` : 'Say how many there are to be, as a whole number.'); }
+  // the contract counts in 64 bits
+  if (n >= 1n << 64n) throw wrong('t-many', `That is too many. With this smallest part there can be at most ${units((1n << 64n) - 1n, d)}.`);
+  const many = `${units(n, d)} ${symbol}`, same = tokens.some((t) => t.symbol === symbol), code = await known2(TOKEN_FILE, TOKEN), gas = MONEY.decimals ? 5e6 : 3e6;
+  const x = await send({type: 'deploy', code, input: Q.encodeArgs(['u64:' + n, 'u64:' + d, 'u64:' + Number(more), `str:${symbol} ${name}`]), gas, admin: null}, `Make the token ${symbol}?`,
+    [['Name', esc(name)], ['You get', esc(many), true], ['More later', more ? 'you can make as many as you like' : 'never, not even by you'], depositRow()],
+    {fee: gasFee(gas), warn: `${same ? `You already have a token called ${symbol}. ` : ''}Its symbol and name can never be changed. It is worth what somebody gives for it: making it brings in no coins.`, yes: 'Make it', to: 'none'});
+  if (!x) return; const at = Q.contractAddress(keys.address, x.nonce); x.to = at;
+  if (await outcome(x, () => `${symbol} is there, and all ${many} are yours. To let others swap it, make a pool under Swap.`, 'The token was not made')) {
+    keep(at, 1); await loadTokens(); for (const id of ['t-symbol', 't-name', 't-many']) $(id).value = ''; $('t-more').checked = false; $('tok-make').open = false;
+  }
+});
+// on a phone the usual place for messages is far below this form
+$('b-t-make').onclick = async (e) => { say('m-tmake', ''); say('m-act', ''); await make(e); if ($('m-act').className.includes('bad')) say('m-tmake', $('m-act').textContent, 'bad'); };
 
 /* ---------- things that exist once ---------- */
 let coll = null, collData = null, item = null, collRead = 0;
@@ -260,6 +281,6 @@ $('b-o-forget').onclick = () => { if (confirm('Take it off this page? What you h
 function clearApps() {
   pool = poolData = coll = collData = item = null; poolRead++; collRead++; give = 0;
   for (const id of drawn.keys()) $(id).innerHTML = ''; drawn.clear();
-  for (const id of ['w-amt', 'w-a', 'w-b', 'w-in', 'o-to', 'o-new', 'o-link', 'o-for', 'o-name', 'o-symbol', 'o-most', 'o-in']) $(id).value = '';
-  clearFile(); $('w-one').classList.add('hide'); $('o-one').classList.add('hide'); for (const id of ['w-have', 'w-out', 'w-why', 'w-worse', 'w-la', 'w-lb', 'w-kinds']) $(id).textContent = ''; say('m-w', ''); say('m-o', '');
+  for (const id of ['w-amt', 'w-a', 'w-b', 'w-in', 'o-to', 'o-new', 'o-link', 'o-for', 'o-name', 'o-symbol', 'o-most', 'o-in', 't-symbol', 't-name', 't-many']) $(id).value = '';
+  clearFile(); $('w-one').classList.add('hide'); $('o-one').classList.add('hide'); for (const id of ['w-have', 'w-out', 'w-why', 'w-worse', 'w-la', 'w-lb', 'w-kinds']) $(id).textContent = ''; say('m-w', ''); say('m-o', ''); say('m-tmake', ''); $('t-more').checked = false; $('tok-make').open = false;
 }

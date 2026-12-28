@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.38.0 — a token of one's own with a few clicks (no rule changed)
+
+Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only the wallet, and one more file that a node hands out.
+
+- **Make a token**, in the wallet under Tokens: symbol, name, how many, the smallest part, and whether more can be made later. Until now one needed the contract's file and its start values by hand. The wallet puts exactly the contract `standard_token` on the chain, whose fingerprint it knows, without anybody who could replace its code, and refuses to if the node hands out another file.
+- With it a pool of two own tokens and swaps between them need nothing but the wallet.
+- New test `tests/make_token_ui.py`: two people make tokens, fill a pool and swap both ways. What each swap brings is worked out a second time outside the wallet and compared with the balances on the chain; no token appears or vanishes, the pool is never worth less, and going there and back brings no gain.
+- **Checks:** the page tests of the wallet, tokens, swaps and collections, contracts and the wallet as a file on networks of protocol 6, the new one also on protocol 3; 370 unit tests. The other checks of `tests/run-all.sh` passed on v0.37.0 and were not run again; nothing they test has changed.
+
 ## v0.37.0 — a wallet with names, links that ask for a payment, and a warning about look-alike addresses (no rule changed)
 
 Not audited. **Nothing changes in the rules**, in the messages between nodes or on disk; it runs together with older versions. Only the wallet.

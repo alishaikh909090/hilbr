@@ -1,4 +1,4 @@
-# Hilbr architecture (v0.37.0)
+# Hilbr architecture (v0.38.0)
 
 ## 1. Source map
 

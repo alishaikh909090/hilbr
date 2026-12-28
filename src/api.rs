@@ -41,7 +41,7 @@ const EXPLORER: &str = include_str!("explorer.html");
 const WALLET: &str = include_str!("wallet.html");
 /// Style, scripts and typefaces of the two pages, all from this node: a page that holds keys loads nothing
 /// from another site. The typefaces' names carry a number, as browsers keep them for a year.
-const FILES: [(&str, &str, &[u8]); 14] = [
+const FILES: [(&str, &str, &[u8]); 15] = [
     ("/wallet.js", JS, include_bytes!("wallet.js")),
     ("/ui/ui.css", CSS, include_bytes!("web/ui.css")),
     ("/ui/ui.js", JS, include_bytes!("web/ui.js")),
@@ -71,6 +71,12 @@ const FILES: [(&str, &str, &[u8]); 14] = [
         "/ui/collection-1.wasm",
         "application/wasm",
         include_bytes!("../contracts/build/collection.wasm"),
+    ),
+    // and for a token of one's own
+    (
+        "/ui/token-1.wasm",
+        "application/wasm",
+        include_bytes!("../contracts/build/standard_token.wasm"),
     ),
     ("/ui/sans-1.woff2", WOFF2, include_bytes!("web/sans.woff2")),
     ("/ui/mono-1.woff2", WOFF2, include_bytes!("web/mono.woff2")),
@@ -891,6 +897,7 @@ mod tests {
             ("MULTISIG", "/ui/multisig-1.wasm"),
             ("EXCHANGE", "/ui/exchange-1.wasm"),
             ("COLLECTION", "/ui/collection-1.wasm"),
+            ("TOKEN", "/ui/token-1.wasm"),
         ] {
             let hash = hex::encode(sha3(get(file)));
             // the list and the name of the file stand in one line

@@ -265,6 +265,12 @@ label.inline{display:flex;align-items:center;gap:10px;font-weight:400;color:var(
     <div class="panel" id="tok"><header><h2>Tokens</h2></header>
       <div class="list" id="tok-list"></div>
       <details class="hide" id="tok-new"><summary id="tok-new-n"></summary><div><p>Anyone can make a token with any name and send it to you. Keep only those you expected, and compare the contract's address with what the sender told you.</p><div class="list" id="tok-new-list"></div></div></details>
+      <details id="tok-make"><summary>Make a token</summary><div>
+        <div class="cols"><label>Symbol<input id="t-symbol" name="t-symbol" autocomplete="off" autocapitalize="characters" maxlength="10" placeholder="GOLD"></label><label>Its name<input id="t-name" name="t-name" autocomplete="off" maxlength="32" placeholder="Gold points"></label></div>
+        <label>How many?<input id="t-many" name="t-many" inputmode="decimal" autocomplete="off" placeholder="1,000,000"><span class="hint">All of them come to you. You give them to others, or fill a pool with them.</span></label>
+        <label>Smallest part<select id="t-parts" name="t-parts"><option value="0">Whole numbers only</option><option value="2" selected>0.01</option><option value="6">0.000001</option></select></label>
+        <label class="check"><input id="t-more" name="t-more" type="checkbox"> Let me make more later. Whoever holds the token then has to trust you.</label>
+        <div><button type="button" class="btn go" id="b-t-make">Check and make it</button></div><div class="msg box" id="m-tmake" role="status"></div></div></details>
       <details id="tok-add"><summary>Add a token</summary><div><label>Its contract address<input id="tok-a" name="tok-a" class="mono" spellcheck="false" autocomplete="off" placeholder="64 characters"></label><div><button type="button" class="btn go" id="b-tok">Add it</button></div><div class="msg box" id="m-tok" role="status"></div></div></details>
     </div>
   </div>
