@@ -1,12 +1,11 @@
 qchain-about 1
-A token that is its own market: anybody can buy it here with coins and sell it back. Nobody can take the market's coins out, and there will never be more of it.
+A token that is its own market: anybody can buy it here and sell it back. Nobody can take the market's coins out, and there will never be more of it.
 write init(launchpad address, name_bytes u64, words_bytes u64, name_words_picture bytes)
 write buy(least u64, last_block block) +coins -> tokens u64: Spend the coins sent along, get at least so much
 write sell(amount u64, least coins, last_block block) -> coins coins: Give tokens back, get at least so many coins
 write collect() -> coins coins: Pays the maker's half of the fees to the maker, whoever calls it
 read quote(side u64, amount u64) -> out u64: What a trade pays now. Side 0 buys for coins, side 1 sells tokens
-read card() -> card bytes: Everything a page shows of it, for programs
-read picture() -> picture bytes
+read card() -> card bytes: The numbers, for programs
 read trades() -> trades bytes: The newest 100, for programs
 read standard() -> standard text
 read name() -> name text
@@ -16,5 +15,5 @@ read total_supply() -> supply u64
 read balance_of(who address) -> balance u64
 read allowance(owner address, spender address) -> allowance u64: What the spender may still take from the owner
 write transfer(to address, amount u64): Give away your own
-write approve(spender address, now u64, new u64): Let somebody take up to the new amount. Now is what they may take at the moment
+write approve(spender address, now u64, new u64): Let somebody take up to the new amount. Now is what they may take
 write transfer_from(from address, to address, amount u64): Move what the owner lets you take

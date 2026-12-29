@@ -241,12 +241,13 @@ async function launchFor(m) {
   if (!MONEY.decimals) throw new Error('This network is too old for it. Nothing was signed.');
   const list = await api('/api/contract/' + pad).catch(() => null);
   if (!list || !list.known || list.known.name !== 'launchpad' || list.admin) throw new Error('The app names a launchpad that this node does not know. Nothing was signed.');
+  if (list.code_hash === OLD_PAD) throw new Error('This launchpad is from version 0.40 and takes no new tokens from this wallet. Those on it can still be bought and sold. Nothing was signed.');
   const kind = ['89504e47', 'ffd8ff', '52494646'].findIndex((x) => m[4].startsWith(x)), type = ['png', 'jpeg', 'webp'][kind];
   if (picture.length && !type) throw new Error('The picture is not PNG, JPEG or WebP. Nothing was signed.');
   const code = await known2(LAUNCH_FILE, LAUNCH), size = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
   const input = Uint8Array.from([unhex(pad.toLowerCase()), size(title.length), size(words.length), title, words, picture].flatMap((b) => [...b]));
   // the code, the texts and the picture are paid by the byte
-  const gas = Math.ceil((2.6e6 + picture.length * 130 + (title.length + words.length) * 130) / 1e5) * 1e5;
+  const gas = Math.ceil((2.1e6 + (picture.length + title.length + words.length) * 125) / 1e5) * 1e5;
   const x = await send({type: 'deploy', code, input, gas, admin: null}, `An app asks: launch ${symbol}?`,
     [['Name', esc(About.safe(name))], picture.length && ['Picture', `<img alt="" width="72" height="72" style="border-radius:50%;object-fit:cover" src="data:image/${type};base64,${btoa(String.fromCharCode(...picture))}">`], said && ['Words', `“${esc(About.safe(said))}”`], ['How many', '1,000,000,000, never more'], ['You get', 'none of them. You buy like everybody else'], ['Your part', 'half of the 1% fee of every trade'], ['Listed at', party(pad, true)], depositRow()],
     {fee: gasFee(gas), asked: true, yes: 'Launch it', to: 'none', warn: 'Another page wrote this. Everybody can see the name, the words and the picture, and nobody can ever change or remove them, not even you.'});

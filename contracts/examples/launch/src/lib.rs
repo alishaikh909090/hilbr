@@ -23,8 +23,8 @@ qchain_token::standard_token!();
 extern crate alloc;
 use alloc::vec::Vec;
 use qchain_sdk::{
-    Address, Reader, abort, call, caller, emit, get, height, require, ret, set, time,
-    transfer as pay, value,
+    Address, CallError, Reader, abort, abort_like_callee, call, caller, emit, get, height, require,
+    ret, set, time, transfer as pay, value,
 };
 use qchain_token as token;
 
@@ -38,8 +38,6 @@ const MARKET: Address = *b"the-market-holds-these-tokens---";
 /// How long a purchase pays more, in seconds, and how much at the very start, in hundredths.
 const EARLY: u64 = 60;
 const EARLY_MOST: u64 = 50;
-const MOST_WORDS: usize = 280;
-const MOST_PICTURE: usize = 4_096;
 /// The newest trades are kept for pages to draw.
 const KEPT: u64 = 100;
 
@@ -85,12 +83,21 @@ impl Now {
         .concat()
     }
 }
-/// `a * b / c`, rounded down; aborts if it does not fit.
+/// `a * b / c`, rounded down; aborts if it does not fit. One bit after the other: the compiler's own division of such numbers is seven times as long.
 fn part(a: u64, b: u64, c: u64) -> u64 {
-    match u64::try_from(a as u128 * b as u128 / c as u128) {
-        Ok(n) => n,
-        Err(_) => abort("the numbers are too large"),
+    let all = a as u128 * b as u128;
+    let (mut high, mut low) = ((all >> 64) as u64, all as u64);
+    require(high < c, "the numbers are too large"); // also if c is 0
+    for _ in 0..64 {
+        let over = high >> 63 == 1;
+        high = high << 1 | low >> 63;
+        low <<= 1;
+        if over || high >= c {
+            high = high.wrapping_sub(c);
+            low |= 1;
+        }
     }
+    low
 }
 /// One in a hundred, rounded up, and the maker's half of it, rounded down.
 fn fee(coins: u64) -> (u64, u64) {
@@ -105,7 +112,10 @@ fn early(now: &Now) -> u64 {
 /// Tokens for so many coins, and the maker's part. `left` is what the market has.
 fn buying(now: &Now, left: u64, coins: u64) -> (u64, u64) {
     let (fee, maker) = fee(coins);
-    let more = (coins as u128 * early(now) as u128).div_ceil(EARLY as u128 * 100) as u64;
+    let (e, all) = (early(now), EARLY * 100);
+    let more = part(coins, e, all);
+    // one more if the division left something; what it left is below 2^64, so the lowest 64 bits show it
+    let more = more + (coins.wrapping_mul(e) != more.wrapping_mul(all)) as u64;
     let Some(net) = coins.checked_sub(fee + more) else {
         return (0, 0);
     };
@@ -146,36 +156,26 @@ fn done(mut now: Now, side: u8, coins: u64, tokens: u64, left: u64, maker: u64) 
 }
 
 /// Deploy input: the launchpad it is listed at (32 bytes), how many bytes the symbol and name have and how many the words (u64 each), then these:
-/// the symbol, a space, the name; the words; and all that is left is the picture (PNG, JPEG or WebP).
+/// the symbol, a space, the name; the words; and all that is left is the picture (PNG, JPEG or WebP). All but the address goes on to the launchpad, which checks
+/// and keeps it: what is needed once should not be paid for in every trade, and a call pays for each byte of the contract's code.
 #[unsafe(no_mangle)]
 pub extern "C" fn init() {
     token::no_coins();
     let mut r = Reader::new();
-    let (pad, name, words) = (r.address(), r.u64() as usize, r.u64() as usize);
-    let text = r.bytes(name).to_vec();
-    let Some(gap) = text.iter().position(|c| *c == b' ') else {
-        abort("give the symbol, a space and the name")
-    };
-    token::create(&text[..gap], &text[gap + 1..], DECIMALS);
-    let words = r.bytes(words).to_vec();
-    require(words.len() <= MOST_WORDS, "at most 280 bytes of words");
-    require(
-        core::str::from_utf8(&words).is_ok(),
-        "the words are not text",
-    );
-    let picture = r.rest();
-    require(picture.len() <= MOST_PICTURE, "the picture is too large");
-    require(
-        picture.is_empty()
-            || picture.starts_with(b"\x89PNG\r\n\x1a\n")
-            || picture.starts_with(b"\xff\xd8\xff")
-            || (picture.starts_with(b"RIFF") && picture.get(8..12) == Some(b"WEBP")),
-        "the picture must be PNG, JPEG or WebP",
-    );
-    if !picture.is_empty() {
-        set(b"picture", picture);
+    let pad = r.address();
+    let rest = r.rest();
+    // the launchpad knows: this contract is running, so it is one, and it is being made, since nothing else of it calls `register`
+    match call(&pad, "register", rest, 0, 0) {
+        Ok(_) => {}
+        Err(CallError::Failed) => abort_like_callee(),
+        Err(_) => abort("there is no launchpad at this address"),
     }
-    set(b"words", &words);
+    // it has said that there is a name of this length with a space in it
+    let text = &rest[16..16 + number(rest, 0) as usize];
+    let gap = text.iter().position(|c| *c == b' ').unwrap_or(0);
+    set(b"symbol", &text[..gap]);
+    set(b"name", &text[gap + 1..]);
+    set(b"decimals", &[DECIMALS as u8]);
     set(b"maker", &caller());
     let now = Now {
         coins: 0,
@@ -187,9 +187,6 @@ pub extern "C" fn init() {
     };
     set(b"now", &now.bytes());
     token::mint(&MARKET, SUPPLY);
-    if call(&pad, "register", &[], 0, 0).is_err() {
-        abort("the launchpad did not take it")
-    }
 }
 
 /// Input: the fewest tokens, the last block (u64 each). The coins to spend come with the call. Returns the tokens.
@@ -272,27 +269,14 @@ pub extern "C" fn quote() {
     ret(&out.to_le_bytes());
 }
 
-/// Everything a page shows of it: the maker (32), coins in the market, fees not collected, all fees, trades, volume, when it began, tokens in the market
-/// (8 each), the bytes of the picture, of the symbol, of the name (8 each), then symbol, name and words.
+/// The numbers a page shows: the maker (32), coins in the market, fees not collected, all fees, trades, volume, when it began, tokens in the market
+/// (8 each). With the texts: `card` of the launchpad.
 #[unsafe(no_mangle)]
 pub extern "C" fn card() {
     let mut v = maker().to_vec();
     v.extend_from_slice(&Now::load().bytes());
     v.extend_from_slice(&token::balance(&MARKET).to_le_bytes());
-    let [symbol, name, words, picture] =
-        [&b"symbol"[..], b"name", b"words", b"picture"].map(|k| get(k).unwrap_or_default());
-    for n in [picture.len(), symbol.len(), name.len()] {
-        v.extend_from_slice(&(n as u64).to_le_bytes());
-    }
-    for t in [symbol, name, words] {
-        v.extend_from_slice(&t);
-    }
     ret(&v);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn picture() {
-    ret(&get(b"picture").unwrap_or_default());
 }
 
 /// The newest trades, at most 100, the oldest of them first. 73 bytes each: 0 bought or 1 sold, who (32), then when, coins, tokens, and what the market had

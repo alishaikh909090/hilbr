@@ -263,6 +263,14 @@ pub fn call_error() -> alloc::string::String {
     }
 }
 
+/// After `call` answered `CallError::Failed`: ends this call for the same reason. Shorter than `abort(&call_error())`, which first makes sure that it is text.
+pub fn abort_like_callee() -> ! {
+    let mut v = vec![0u8; unsafe { sys::return_len() } as usize];
+    unsafe { sys::return_read(v.as_mut_ptr()) };
+    let own = v.strip_prefix(b"abort: ").unwrap_or(&v);
+    unsafe { sys::abort(own.as_ptr(), own.len() as i32) }
+}
+
 /// Reads arguments from input bytes in order; aborts if the input is too short.
 pub struct Reader {
     buf: Vec<u8>,

@@ -120,7 +120,7 @@ details{color:var(--soft);font-size:15px;margin-top:28px}summary{cursor:pointer;
 'use strict';
 // The whole app: it reads the contracts through a node, and asks the visitor's wallet for everything that changes something. It never sees a key.
 /** SHA3-256 of contracts/build/launch.wasm. Anybody can put another contract on the list that says the same and does something else; only this code is shown. */
-const CODES = ['0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'];
+const CODES = ['d9302925f5ab2b01fae9e3137234e3810aae21b5e1073c82619f7729035311d9', '0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'];
 const $ = (id) => document.getElementById(id), ALL = 1000000000000000n, MILLION = 1000000n, NOT_THERE = 30000n * MILLION, EARLY = 60n, EARLY_MOST = 50n;
 const saved = (k, v) => { try { if (v !== undefined) localStorage.setItem('launch.' + k, v); return localStorage.getItem('launch.' + k) || ''; } catch { return ''; } };
 const link = new URLSearchParams(location.hash.slice(1));
@@ -159,9 +159,11 @@ function quote(t, s, n) {
   if (s === 0) { const net = n - up(n, 100n) - up(n * earlyLeft(t) * EARLY_MOST, EARLY * 100n); return net > 0n ? t.left * net / (NOT_THERE + t.coins + net) : 0n; }
   const all = (NOT_THERE + t.coins) * n / (t.left + n); return all - up(all, 100n);
 }
+/** Names, words and picture are kept by the launchpad. Tokens of version 0.40 (the last one in CODES) keep them themselves. */
+const kept = (t, what) => t.code === CODES.at(-1) ? read(t.a, what) : read(pad, what, t.a);
 async function check(t) { // once for each: such a contract can never change
-  try { const c = await api('contract/' + t.a); t.good = CODES.includes(c.code_hash) && !c.admin; } catch (e) { if (!(e instanceof TypeError)) t.good = false; }
-  if (t.good && t.pic) { try { const b = await read(t.a, 'picture'), type = b[0] === 0x89 ? 'png' : b[0] === 0xff ? 'jpeg' : 'webp'; const p = new Blob([b], {type: 'image/' + type}); (await createImageBitmap(p)).close(); t.url = URL.createObjectURL(p); } catch {} } // one that is no picture is left out
+  try { const c = await api('contract/' + t.a); t.code = c.code_hash; t.good = CODES.includes(t.code) && !c.admin; } catch (e) { if (!(e instanceof TypeError)) t.good = false; }
+  if (t.good && t.pic) { try { const b = await kept(t, 'picture'), type = b[0] === 0x89 ? 'png' : b[0] === 0xff ? 'jpeg' : 'webp'; const p = new Blob([b], {type: 'image/' + type}); (await createImageBitmap(p)).close(); t.url = URL.createObjectURL(p); } catch {} } // one that is no picture is left out
 }
 /** One page of the list below a number. Returns where it stopped. */
 async function page(before) {
@@ -264,7 +266,7 @@ function form() {
   const symbol = $('n-symbol').value.trim().toUpperCase(), name = $('n-name').value.replace(/\s+/g, ' ').trim(), words = $('n-words').value.trim(), left = 280 - utf8(words).length;
   $('n-left').textContent = left < 0 ? `${-left} too many` : `${left} left`;
   const c = coinOf({symbol: symbol || 'NEW', url: $('n-coin').dataset.url}); $('n-coin').replaceChildren(c);
-  $('n-first').textContent = coins(NOT_THERE, 0); $('n-cost').textContent = `${(3.7 + (picture.length + utf8(words).length) * .00113).toFixed(1)} coins`;
+  $('n-first').textContent = coins(NOT_THERE, 0); $('n-cost').textContent = `${(3.2 + (picture.length + utf8(words).length) * .00113).toFixed(1)} coins`;
   const ok = /^[A-Z0-9]{1,10}$/.test(symbol) && name && utf8(name).length <= 32 && left >= 0; $('b-launch').disabled = !ok; return ok && {symbol, name, words};
 }
 /** Cuts the picture square, makes it small, and lowers its quality until it fits into 3,000 bytes. */
@@ -315,8 +317,10 @@ async function look(first) {
   }
   if (open) {
     const a = open; let t = tokens.get(a); if (!t) { t = {a, n: 0}; tokens.set(a, t); }
-    Object.assign(t, cardOf(await read(a, 'card'))); if (t.good === undefined) await check(t);
-    if (!t.good) { tokens.delete(a); open = ''; where(); view('list'); say('This contract is not a launched token: it runs other code. Do not send anything to it.', true); }
+    if (t.good === undefined) await check(t);
+    const c = t.good ? await kept(t, 'card') : ''; if (c.length) { Object.assign(t, cardOf(c)); if (t.pic && !t.url) await check(t); }
+    if (t.good && !c.length) { tokens.delete(a); open = ''; where(); view('list'); say('This token is not on the list of this launchpad.', true); }
+    else if (!t.good) { tokens.delete(a); open = ''; where(); view('list'); say('This contract is not a launched token: it runs other code. Do not send anything to it.', true); }
     else {
       const me = saved('me'), [l, h, m] = await Promise.all([read(a, 'trades'), me ? read(a, 'balance_of', me) : null, read(a, 'balance_of', t.maker)]); if (open !== a) return;
       trades = Array.from({length: l.length / 73}, (_, i) => { const b = l.subarray(i * 73, i * 73 + 73), n = (k) => num(b, 33 + k * 8); return {side: b[0], who: hex(b.subarray(1, 33)), time: Number(n(0)), coins: n(1), tokens: n(2), after: n(3), left: n(4)}; });

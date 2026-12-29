@@ -1,5 +1,19 @@
 # Release notes
 
+## v0.41.0 — a trade on the launchpad costs less (no rule changed)
+
+Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions. Only the launchpad, its app and the wallet.
+
+- **`launch` is a quarter smaller (15,500 to 11,530 bytes), and a purchase buys 0.73 million gas instead of 0.89: its fee is 18 % lower.** Every call pays for the size of
+  the contract's code. What is needed once, checking the name, the words and the picture, and keeping the last two, is now done by `launchpad`.
+- 136 trades fit into a block instead of 112. **In trades a second it brought only 1 to 10 %** (82 to 92 instead of 81 to 86) on one machine with two cores for everything:
+  the full blocks come later there. See BENCHMARKS.
+- `launchpad` has two more methods, `card` and `picture`, and `register` takes the texts. **A launchpad of v0.40.0 takes no tokens from this wallet**, which says so;
+  those already on it are shown and traded as before (tried by hand with the old contracts). For new ones put the new `launchpad` on the chain; `launchpad.bat` does.
+- SDK: `abort_like_callee()` ends a call for the reason another contract gave. All other example contracts are the same files, byte for byte.
+- **Run on this version, all passed:** 380 unit tests, selftest, fmt, clippy, docs; the page tests of the wallet, the explorer and both apps; the load test with 1,500 people
+  (6,000 trades worked out again, 0 wrong); `wallet_contracts_e2e`, `template`, `source_check`. Not run again since v0.40.0: the rest of `tests/run-all.sh`.
+
 ## v0.40.0 — a launchpad (no rule changed)
 
 Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions.

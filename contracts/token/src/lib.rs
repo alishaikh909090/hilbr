@@ -30,7 +30,7 @@ fn key(prefix: &[u8], a: &[u8], b: &[u8]) -> Vec<u8> {
     k
 }
 /// Characters that are not seen or that turn the text around: with them two names could look the same.
-fn hidden(c: char) -> bool {
+pub fn hidden(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')

@@ -1,6 +1,6 @@
-# Hilbr protocol specification (v0.40.0)
+# Hilbr protocol specification (v0.41.0)
 
-Status: describes what Hilbr v0.40.0 does, so that an auditor can check the code against it and another
+Status: describes what Hilbr v0.41.0 does, so that an auditor can check the code against it and another
 team could write a compatible client. Not audited. Where this document and the code disagree, the code
 is what runs today and the disagreement is a bug to report.
 

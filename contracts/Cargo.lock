@@ -60,6 +60,7 @@ name = "launchpad"
 version = "0.1.0"
 dependencies = [
  "qchain-sdk",
+ "qchain-token",
 ]
 
 [[package]]

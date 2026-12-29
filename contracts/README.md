@@ -60,7 +60,7 @@ files. What is different for a contract:
 |---|---|---|
 | Coins in `value()`, `balance()`, `transfer`, arguments | whole coins | millionths of a coin (`--arg coins:2.5` on the command line writes them) |
 | `qchain_sdk::time()` | no; a contract that uses it cannot be deployed | seconds since 1970, chosen by the block's maker within about 15 s |
-| After a failed `call` | only that it failed | `qchain_sdk::call_error()` says why, in the other contract's words |
+| After a failed `call` | only that it failed | `qchain_sdk::call_error()` says why, in the other contract's words; `abort_like_callee()` ends the own call with them |
 | Reading storage | 2,000, and 1 for each byte copied | 12,000, and 2 for each byte stored |
 | Storing | paid once | paid once, and a deposit: a coin for 1,000 bytes of key, value and 64 more for each entry. It is taken from whoever signed the transaction, and goes back to them when the entry is removed or gets another size, whoever does that. A contract sees none of it |
 | Calling a contract | 16 for each byte of its code | 32 |

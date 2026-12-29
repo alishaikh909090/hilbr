@@ -108,8 +108,9 @@ fn launch_known_numbers() {
     // the list has its card
     let p = c.view(pad, "page", Input::new().u64(ANY).u64(10)).ret;
     assert_eq!((n8(&p, 0), n8(&p, 8), &p[16..48]), (1, 1, &t[..]));
-    let card = c.view(t, "card", Input::new()).ret;
+    let card = c.view(pad, "card", Input::new().address(&t)).ret;
     assert_eq!(&p[56..], &card[..]);
+    assert_eq!(&card[..88], &c.view(t, "card", Input::new()).ret[..]);
     assert_eq!(
         (&card[..32], &card[112..]),
         (&alice[..], &b"CHAIKarak ChaiHot."[..])
@@ -118,7 +119,16 @@ fn launch_known_numbers() {
         [88, 96, 104].map(|at| n8(&card, at)),
         [PNG.len() as u64, 4, 10]
     );
-    assert_eq!(c.view(t, "picture", Input::new()).ret, PNG);
+    let asked = |what: &str, a: &Address| c.view(pad, what, Input::new().address(a)).ret;
+    assert_eq!(asked("picture", &t), PNG);
+    for a in [&bob, &pad] {
+        assert!(asked("card", a).is_empty() && asked("picture", a).is_empty());
+    }
+    // the token knows its names itself, as every token does
+    for (what, is) in [("symbol", &b"CHAI"[..]), ("name", b"Karak Chai")] {
+        assert_eq!(c.view(t, what, Input::new()).ret, is);
+    }
+    assert_eq!(c.view(t, "decimals", Input::new()).ret, [6]);
 }
 
 #[test]
@@ -227,8 +237,8 @@ fn launch_refuses_what_makes_no_sense() {
         assert!(e.contains(why), "{why:?}: {e}");
     }
     assert!(make("CHAI Chai", "", &[PNG, &[0; 4_096]].concat(), &pad).contains("too large"));
-    assert!(make("CHAI Chai", "", PNG, &bob).contains("did not take it"));
-    assert!(make("CHAI Chai", "", PNG, &t).contains("did not take it"));
+    assert!(make("CHAI Chai", "", PNG, &bob).contains("no launchpad at this address"));
+    assert!(!make("CHAI Chai", "", PNG, &t).is_empty()); // a contract, but not a launchpad
     let half = born(&pad, "CHAI Chai", "", b"").0[..50].to_vec();
     assert!(
         c.deploy("bob", LAUNCH, i().bytes(&half))
@@ -253,22 +263,22 @@ fn launchpad_bears_bad_guests() {
     let (mut c, pad, _) = start();
     let guest = |card: &str, twice: bool| {
         let p: String = pad.iter().map(|b| format!("\\{b:02x}")).collect();
-        let once = "(drop (call $call (i32.const 0) (i32.const 40) (i32.const 8) (i32.const 0) (i32.const 0) (i64.const 0) (i64.const 0)))";
-        let check = "(if (call $call (i32.const 0) (i32.const 40) (i32.const 8) (i32.const 0) (i32.const 0) (i64.const 0) (i64.const 0)) (then (return)))";
+        let once = "(drop (call $call (i32.const 0) (i32.const 40) (i32.const 8) (i32.const 56) (i32.const 19) (i64.const 0) (i64.const 0)))";
+        let check = "(if (call $call (i32.const 0) (i32.const 40) (i32.const 8) (i32.const 56) (i32.const 19) (i64.const 0) (i64.const 0)) (then (return)))";
         let again = if twice { once } else { "" };
         wat::parse_str(format!(
             r#"(module (import "env" "call" (func $call (param i32 i32 i32 i32 i32 i64 i64) (result i32)))
             (import "env" "set_return" (func $ret (param i32 i32)))
-            (memory (export "memory") 1) (data (i32.const 0) "{p}") (data (i32.const 40) "register")
+            (memory (export "memory") 1) (data (i32.const 0) "{p}") (data (i32.const 40) "register") (data (i32.const 56) "\03\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00A B")
             (func (export "init") {check} {again}) (func (export "card") {card}))"#
         ))
         .unwrap()
     };
-    let small = "(call $ret (i32.const 0) (i32.const 9))";
+    let numbers = "(call $ret (i32.const 0) (i32.const 88))"; // as many as a token gives
     for (card, twice) in [
-        (small, true),
+        (numbers, true),
         ("(loop (br 0))", false),
-        ("(call $ret (i32.const 0) (i32.const 1001))", false),
+        ("(call $ret (i32.const 0) (i32.const 89))", false),
         ("unreachable", false),
     ] {
         c.deploy("bob", &guest(card, twice), Input::new()).unwrap();
@@ -282,7 +292,7 @@ fn launchpad_bears_bad_guests() {
         lens.push((n8(&v.ret, at), len));
         at += 48 + len as usize;
     }
-    assert_eq!(&lens[..4], [(5, 0), (4, 0), (3, 0), (2, 9)]);
+    assert_eq!(&lens[..4], [(5, 0), (4, 0), (3, 0), (2, 88 + 24 + 2)]);
     assert!(lens[4].0 == 1 && lens[4].1 > 100); // the honest one is still there
 }
 
@@ -294,9 +304,18 @@ fn launchpad_page_with_full_cards() {
     let (name, words) = (format!("ABCDEFGHIJ {}", "n".repeat(32)), "w".repeat(280));
     let picture = [PNG, &vec![7; 4_096 - PNG.len()][..]].concat();
     for _ in 0..8 {
-        let r = c.deploy("alice", LAUNCH, born(&pad, &name, &words, &picture));
+        let input = born(&pad, &name, &words, &picture);
+        let r = c.deploy_for("alice", LAUNCH, input, 4_000_000);
+        println!(
+            "launched with the longest of everything: {} gas",
+            r.gas_used
+        );
+        assert!(r.ok, "{}", r.error);
+        // what the wallet buys for it (`launchFor` in wallet-page.js), which has to leave something over
+        let wallet = 2_100_000 + 125 * (name.len() + words.len() + picture.len()) as u64;
+        assert!(r.gas_used + 200_000 < wallet);
         c.wait(60);
-        buy(&mut c, "bob", r.unwrap(), 100 * COIN);
+        buy(&mut c, "bob", r.contract.unwrap(), 100 * COIN);
     }
     let v = c.view(pad, "page", Input::new().u64(ANY).u64(ANY));
     assert!(v.ok, "{}", v.error);

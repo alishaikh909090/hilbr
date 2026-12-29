@@ -17,7 +17,7 @@ C=ROOT+"/contracts/build/"; out=cli("deploy","--from","alice","--wasm",C+"launch
 PAD=open(D+"/contracts/pad").read().strip(); APP=f"http://127.0.0.1:{web.server_port}/#node={A}&pad={PAD}"; u=lambda n: struct.pack("<Q",n).hex(); ALL=10**15; V=30000*10**6; COIN=api("status")["coin"]; assert COIN==10**6
 def view(c,m,i=""): r=api("view",{"contract":c,"method":m,"input":i}); assert r["ok"],r; return bytes.fromhex(r["return"])
 n8=lambda b,i: struct.unpack_from("<Q",b,i)[0]
-def card(t): b=view(t,"card"); return dict(maker=b[:32].hex(),coins=n8(b,32),owed=n8(b,40),earned=n8(b,48),trades=n8(b,56),volume=n8(b,64),born=n8(b,72),left=n8(b,80),pic=n8(b,88),rest=b[112:].decode())
+def card(t): b=view(PAD,"card",t); assert b[:88]==view(t,"card"); return dict(maker=b[:32].hex(),coins=n8(b,32),owed=n8(b,40),earned=n8(b,48),trades=n8(b,56),volume=n8(b,64),born=n8(b,72),left=n8(b,80),pic=n8(b,88),rest=b[112:].decode())
 bal=lambda a: api("account/"+a)["balance"]; has=lambda t,a: n8(view(t,"balance_of",a),0); spent=lambda a: sum(x["fee"] for x in api(f"account/{a}/transactions?way=out&limit=100")["transactions"])
 def cup(c1,c2):
     i=Image.new("RGB",(900,700),c1); d=ImageDraw.Draw(i); d.ellipse((270,170,630,530),fill=c2); d.ellipse((320,220,580,480),fill="#fff3df"); d.ellipse((350,250,550,450),fill="#8a4b1c"); f=io.BytesIO(); i.save(f,"PNG"); return f.getvalue()

@@ -1,4 +1,4 @@
-# Benchmarks (v0.19.2 – v0.40.0)
+# Benchmarks (v0.19.2 – v0.41.0)
 
 Every number here was measured and the raw output is kept next to this file. None of it is a claim about
 a network of separate machines: **all four validators and the load client ran on one 2-vCPU machine**, so
@@ -817,19 +817,20 @@ Four validators of protocol 6 on one Windows laptop, beside the four of the old 
 - v0.40.0 executed the blocks again from the start and came to the same state roots.
 - 45 MB of blocks for each node, nearly all of it signatures of empty blocks.
 
-## One new token that everybody wants (v0.40.0, `tests/launchpad_load.mjs`)
+## One new token that everybody wants (v0.41.0, `tests/launchpad_load.mjs`)
 
 `apps/launchpad`: 1,500 people with a wallet each, all trades with the same contract, four validators, everything on one machine with two cores, protocol 6,
-handed to one node. A single run.
+handed to one node. A single run of each version.
 
-| All at the same moment | Trades | All final after | A second | Longest time between two blocks with trades |
-|---|---|---|---|---|
-| All buy | 1,500 | 17.0 s | 86 | 1.4 s |
-| Half buy, half sell, twice | 3,000 | 34.9 s | 84 | 1.6 s |
-| All sell everything | 1,500 | 17.5 s | 81 | 1.5 s |
+| All at the same moment | Trades | All final after | A second | Longest time between two blocks with trades | A second, v0.40.0 |
+|---|---|---|---|---|---|
+| All buy | 1,500 | 16.0 s | 89 | 1.5 s | 86 |
+| Half buy, half sell, twice | 3,000 | 32.5 s | 92 | 2.1 s | 84 |
+| All sell everything | 1,500 | 17.5 s | 82 | 1.7 s | 81 |
 
-Each of the 6,000 trades was worked out again in the order of the blocks: none was wrong, and the market could pay everybody. The block sets the limit: a trade buys
-about 0.89 million gas, so 112 fit into one. A third of that is the size of the contract's code, 15.5 KB, which is paid for in each call.
+Each of the 6,000 trades was worked out again in the order of the blocks: none was wrong, and the market could pay everybody. The blocks are full: a purchase buys
+0.73 million gas (0.89 before), so 136 fit into one (112 before). That is a fifth more, and the speed did not grow by a fifth, because these blocks came 1.3 to 1.4 s apart
+and not about 1.2 s (worked out afterwards from the times). Running the contract is not the reason, a trade takes 0.09 ms. What takes the time was not measured; four validators and 1,500 wallets share two cores here.
 
 ## An app with many people (v0.39.0, `tests/board_load.mjs`)
 

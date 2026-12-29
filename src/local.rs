@@ -153,15 +153,18 @@ impl Local {
     pub fn deploy(&mut self, who: &str, code: &[u8], input: Input) -> Result<Address, String> {
         let from = self.address(who);
         let address = vm::contract_address(&from, self.state.acct(&from).nonce);
-        let gas = deploy_gas(code.len());
+        let r = self.deploy_for(who, code, input, deploy_gas(code.len()));
+        if r.ok { Ok(address) } else { Err(r.error) }
+    }
+    /// The same with so much gas: an `init` that stores a lot needs more than the usual.
+    pub fn deploy_for(&mut self, who: &str, code: &[u8], input: Input, gas: u64) -> Receipt {
         let kind = TxKind::Deploy {
             code: code.to_vec(),
             input: input.0,
             gas,
             admin: None,
         };
-        let r = self.run(who, kind, gas);
-        if r.ok { Ok(address) } else { Err(r.error) }
+        self.run(who, kind, gas)
     }
     /// One transaction in a block of its own. `coins` go along with it.
     pub fn call(

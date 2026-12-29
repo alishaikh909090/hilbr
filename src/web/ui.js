@@ -42,7 +42,9 @@ const COLLECTION = ['15221464c2db99d3837631ebeb974bd6ab590964b484b4f582b7de0242b
 /** And for a token of one's own (standard_token.wasm). */
 const TOKEN = ['398956fd040e61e72895afe69d1e71eb4047a68385ae1fa70356fbfd206537a4'], TOKEN_FILE = '/ui/token-1.wasm';
 /** And for a token that is its own market (launch.wasm), which an app may ask for. */
-const LAUNCH = ['0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'], LAUNCH_FILE = '/ui/launch-1.wasm';
+const LAUNCH = ['d9302925f5ab2b01fae9e3137234e3810aae21b5e1073c82619f7729035311d9', '0e6b89152f41ca8f90da402b73cc791ed0ff994432603dd367f5e4ee7c2d9465'], LAUNCH_FILE = '/ui/launch-1.wasm';
+/** The launchpad of version 0.40: tokens on it kept their names and pictures themselves, and those made now would not fit. */
+const OLD_PAD = 'ece1e251cb5dc4798146a9f82f0acf43ae1ecf6767cb08ff6f597636b06c17a2';
 const short = (h, a = 8, b = 6) => h && h.length > a + b + 1 ? h.slice(0, a) + '…' + h.slice(-b) : (h || '');
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

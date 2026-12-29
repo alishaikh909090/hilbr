@@ -928,6 +928,13 @@ mod tests {
             app.contains(&format!("const CODES = ['{hash}'")),
             "CODES in apps/launchpad/index.html needs {hash}"
         );
+        // and those of earlier versions, which are still on the chains: the app and the wallet know every one of them
+        let ui = include_str!("web/ui.js");
+        for line in include_str!("../contracts/known.txt").lines() {
+            if let Some((old, _)) = line.split_once(" launch v") {
+                assert!(app.contains(old) && ui.contains(old), "{line}");
+            }
+        }
     }
 
     #[test]
