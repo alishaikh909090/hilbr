@@ -57,6 +57,8 @@ install-cloudflared.bat   once, if cloudflared is not there yet
 duo-chain.bat             one chain of the new rules (protocol 6, a draft) with a friend for some days: two validators here, two there. Packs
                           qchain-chain-friend.zip for the friend (it holds duo-chain-friend.bat under the name START), then says what to send. Run it again to go on with the same chain; the
                           friend then needs the new chain-invite.txt. The chain rests while one laptop is off. In duo-chain\, log: logs\duo-chain.log
+duo-pay.bat        100 payments at once on that chain
+duo-load.bat       100,000 payments on it, about 1,000 a minute; Enter stops it, starting it again goes on
 duo-chain-test.bat        both sides of it against each other on this laptop, five minutes (logs\duo-chain-test.log)
 duo-test.bat              a new test chain between this laptop (2 validators) and a friend's (2 validators). Builds v0.41.0,
                           makes qchain-friend.zip for the friend (it holds duo-friend.bat under the name START), says what to do step by step. Each side makes its
