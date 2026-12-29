@@ -10,8 +10,9 @@ Not audited. Nothing changes in the rules, the messages between nodes or on disk
 - **The wallet launches such a token when an app asks** (`#launch-…`), but only with the code it has in its own list, and shows trades with it in whole tokens.
 - Buttons in `apps/board` had the browser's small type.
 - **Run on this version, all passed:** 380 unit tests, selftest, fmt, clippy; the page tests of the wallet, the explorer and both apps; the load tests (1,500 people on one
-  new token); `testnet-public`, `wallet_contracts_e2e`, `template`, `source_check`. Nothing in the node's network or consensus code changed, so the attack and network
-  tests were not run again since v0.39.0.
+  new token); `testnet-public`, `wallet_contracts_e2e`, `template`, `source_check`.
+- **On 29 December all 87 checks of `tests/run-all.sh` passed on it**, in 4 h 20 min, with the attacks, crashes, full disks, broken networks and 30 s of fuzzing for each target,
+  and on a Windows laptop the rehearsal of the chain on two laptops (`duo-chain-test`), 100 payments included.
 
 ## v0.39.0 — the first app, and the bug it found (no rule changed)
 
