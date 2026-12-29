@@ -114,7 +114,7 @@ while ($true) {
         if ($met -and -not $away) {
             $loads++
             $null = C "loadtest --dir `"$Net`" --node 127.0.0.1:9720 --from alice --txs 100"
-            if ($script:Out -match 'FINALIZED (\d+)/(\d+)' -and $Matches[1] -eq $Matches[2]) { $loadsOk++ } else { Say '  100 payments: not all final' }
+            if ($script:Out -match 'FINALIZED (\d+)/(\d+)' -and $Matches[1] -eq $Matches[2]) { $loadsOk++; Say '  100 payments: all final' } else { Say '  100 payments: not all final' }
         }
         Say "block $last, this hour $($last - $markAt) blocks, longest wait $([Math]::Round($gap, 1)) s"
         $mark = $now; $markAt = $last; $gap = 0.0

@@ -46,8 +46,9 @@ Start-Sleep 2; Carry
 Check (Until 120 { (Height 8720) -ge 3 -and (Height 8732) -ge 3 }) "blocks on both sides: $(Height 8720), $(Height 8732)"
 $s = Invoke-RestMethod -TimeoutSec 5 'http://127.0.0.1:8720/api/status'
 Check ($s.protocol -eq 6 -and $s.chain_id -eq 20270101) "protocol $($s.protocol), chain $($s.chain_id)"
-Check (Until 150 { Has $LogA 'this hour' }) 'a line for the hour, after 100 payments'
-Check (-not (Has $LogA 'not all final')) 'all of them final'
+Check (Until 200 { Has $LogA '100 payments: all final' }) '100 payments through both laptops, all final'
+Check (Until 10 { Has $LogA 'this hour [1-9]' }) 'a line for the hour'
+Check (-not (Has $LogA 'not all final')) 'no payment is missing'
 
 $h = Height 8720
 Check (StopSide 'b') 'the friend stops'
