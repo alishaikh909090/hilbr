@@ -570,9 +570,9 @@ run of protocol 6 between two homes and the longest one so far. `windows/duo-loa
 
 - At the start his laptop did not reach the tunnel for about ten minutes with the right invitation; it did after a change on his side that we do not know.
 - Why the line became slow and then fast again was not found out; nothing was changed on the first laptop.
-- **Both sides made the same chain final:** the log of the friend's validator 3 has all 2,488 blocks, with the same hash (its first 12 digits, as the log
-  prints them), the same number of transactions, leader and round as on the first laptop; none is missing on either side, no crash, no penalty. His copy on the disk was not
-  checked: his laptop went off before the script's end. Validator 2's log was not looked at.
+- **Both sides made the same chain final:** the logs of all four validators have all 2,488 blocks, with the same hash (its first 12 digits, as the log
+  prints them), the same number of transactions, leader and round; none is missing anywhere, no crash, no penalty. His copy on the disk was not
+  checked: his laptop went off before the script's end.
 - Windows on his laptop refused the program once ("An Application Control policy has blocked this file"); the second start went through. It is not signed.
 - On the first laptop the window was closed while the script checked the blocks, so its own result is missing;
   the check above was done on the copy instead. The script now says that it has to be waited for.
