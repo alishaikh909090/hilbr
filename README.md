@@ -1,4 +1,4 @@
-# Hilbr: post-quantum proof-of-stake L1 prototype (v0.41.0)
+# Hilbr: post-quantum proof-of-stake L1 prototype (v0.42.0)
 
 > **Hilbr** was called qchain until December 2026. The program, its files and settings still say `qchain`; they change when the rules of protocol 6 are fixed. The text inside signatures stays `qchain/…`, since nobody sees it.
 

@@ -1,6 +1,6 @@
-# Hilbr protocol specification (v0.41.0)
+# Hilbr protocol specification (v0.42.0)
 
-Status: describes what Hilbr v0.41.0 does, so that an auditor can check the code against it and another
+Status: describes what Hilbr v0.42.0 does, so that an auditor can check the code against it and another
 team could write a compatible client. Not audited. Where this document and the code disagree, the code
 is what runs today and the disagreement is a bug to report.
 
@@ -492,7 +492,8 @@ anybody's second, then those that came first; a sender's always in the order of 
 A transaction is worth no more than any of the same sender before it, and nothing if one before it is missing or the sender's coins do not reach for all of them. One that waits is replaced by another with the same nonce whose
 price is a tenth higher. One behind a missing one goes after 10 minutes, and does not end the wait of a quiet chain. `price` in `/api/status` and `/api/account` says what it takes to be in the next block, in thousandths of the lowest fee:
 1,000 while everything that waits fits, else a tenth more than the last one that fits. The refusal says the fee that is needed.
-Block pacing (v0.20): a leader proposes at least `--block-time-ms` (1 s) after the previous commit; in
+Block pacing (v0.20, v0.42): a leader proposes at least `--block-time-ms` (1 s) after it first saw the proposal of the previous height (before v0.42: after its commit) and at
+least 300 ms after its commit. After a height that took longer than the block time, and while the leader makes smaller blocks because of slow lines, it is again the whole block time after the commit. In
 round 0 with nothing pending that could go in it waits `--idle-block-ms` (30 s) unless a transaction arrives, and while
 its own mempool is empty a node stretches its round-0 propose timeout by the same wait (later rounds and
 re-proposals never wait). Nodes with other settings, including v0.19.2 nodes, stay in consensus with

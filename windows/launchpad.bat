@@ -1,6 +1,6 @@
 @echo off
 rem The launchpad on the test chain of the new rules (http://127.0.0.1:8740): puts its contract there the first time, then opens the app in the browser.
-rem Run update-and-start.bat (v0.41.0 or newer) before. Can be opened again at any time. Deletes nothing.
+rem Run update-and-start.bat (v0.42.0 or newer) before. Can be opened again at any time. Deletes nothing.
 setlocal
 cd /d "%~dp0"
 set APP=

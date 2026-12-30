@@ -1,4 +1,4 @@
-Hilbr v0.41.0 on Windows (called qchain until December 2026; the program still is). Testnet coins have no value. The software is not audited.
+Hilbr v0.42.0 on Windows (called qchain until December 2026; the program still is). Testnet coins have no value. The software is not audited.
 
 First time on a new PC: setup.bat (installs Rust with the GNU toolchain, no Visual Studio, then runs
 update.bat). Works from a git clone or GitHub "Download ZIP" of the repository: run the scripts in
@@ -8,7 +8,7 @@ and is ignored by git.
 setup.bat          install Rust if needed, then build + test (logs\setup.log)
 upgrade-v0.19.bat  only for a testnet from v0.17 or older, whose chain has no contracts: build + test, gas benchmark, then a
                    NEW chain (the old one is kept as pubnet-protocol2\). Progress: logs\upgrade.log. Otherwise: update.bat
-update.bat         build qchain.exe from the repository (or qchain-v0.41.0.tar.gz) and run the tests
+update.bat         build qchain.exe from the repository (or qchain-v0.42.0.tar.gz) and run the tests
                    (logs\update.log). Keeps the chain; converts pubnet\ to the newer storage layout once and keeps
                    the old files in node-*\legacy-v0.20\. The nodes keep running until build and tests have passed; then it stops them. Start them again after.
 gas-benchmark.bat  how fast contracts run on this laptop (logs\gas-benchmark.log)
@@ -60,7 +60,7 @@ duo-chain.bat             one chain of the new rules (protocol 6, a draft) with 
 duo-pay.bat        100 payments at once on that chain
 duo-load.bat       100,000 payments on it, about 1,000 a minute; Enter stops it, starting it again goes on
 duo-chain-test.bat        both sides of it against each other on this laptop, five minutes (logs\duo-chain-test.log)
-duo-test.bat              a new test chain between this laptop (2 validators) and a friend's (2 validators). Builds v0.41.0,
+duo-test.bat              a new test chain between this laptop (2 validators) and a friend's (2 validators). Builds v0.42.0,
                           makes qchain-friend.zip for the friend (it holds duo-friend.bat under the name START), says what to do step by step. Each side makes its
                           own keys; only public keys are exchanged. While it runs, one node port of this test chain is
                           reachable through a Cloudflare quick tunnel with a random address; no router port is opened.

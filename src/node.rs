@@ -46,8 +46,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Least time between blocks (`--block-time-ms`; node policy).
+/// Least time between blocks, from the proposal of one to that of the next (`--block-time-ms`; node policy).
 pub const BLOCK_TIME_MS: u64 = 1000;
+/// ... but at least this long after a block became final, for those that are a little behind; and after it the whole
+/// block time as long as the lines between the validators are slow (`Node::head_start`).
+const PAUSE: Duration = Duration::from_millis(300);
 /// With no pending transactions, a leader waits this long after the last block before it proposes
 /// an empty one, and the other validators stretch their round-0 propose timeout to match
 /// (`--idle-block-ms`; node policy, not consensus). An empty block per second cost 1.1 GB of disk a
@@ -72,6 +75,17 @@ pub const MEMPOOL_MAX: usize = 10_000;
 const WAIT_FOR_ALL: Duration = Duration::from_secs(5);
 /// A validator that lacked one even then is not waited for during this time.
 const SLOW_FOR: Duration = Duration::from_secs(600);
+
+/// How much of the block time counts as over when a block becomes final whose first proposal was seen `begun` ago: what it took, but
+/// a `PAUSE` stays. Nothing after a block that took longer than the block time, or while a leader has to make smaller blocks
+/// (`Node::set_pace`): then the lines need the time in between (tests/slow_link.py at 4 Mbit/s was slower without this).
+fn head_start(begun: Option<Duration>, block_time: Duration, pace: usize) -> Duration {
+    let most = block_time.saturating_sub(PAUSE);
+    match begun {
+        Some(t) if pace >= MAX_PROPOSE_TXS && t <= block_time => t.min(most),
+        _ => Duration::ZERO,
+    }
+}
 
 fn vote_id(v: &SignedVote) -> VoteId {
     (v.kind, v.round, v.validator, v.hash)
@@ -516,6 +530,10 @@ struct Node {
     /// leader duty waiting for the block time (or the idle wait): (round, re-proposal of (hash, pol_round))
     pending_propose: Option<(u32, Option<(Hash, u32)>)>,
     last_commit: Instant,
+    /// the first proposal for the next height was seen (or made) then
+    begun: Option<Instant>,
+    /// so much of the block time was already over at `last_commit`
+    head_start: Duration,
     last_gossip: Instant,
     /// when the peers that ask at once were last told what this node has
     last_here: Instant,
@@ -1158,6 +1176,8 @@ impl Node {
         let first = self.chain.proposer_for(h, 0);
         self.set_pace();
         self.last_commit = Instant::now();
+        let begun = self.begun.take().map(|t| t.elapsed());
+        self.head_start = head_start(begun, self.block_time, self.pace);
         self.timers.clear();
         self.pending_propose = None;
         self.props.clear();
@@ -1729,6 +1749,7 @@ impl Node {
             }
             None => {
                 self.round_props.insert(round, (hash, pol, sig.clone()));
+                self.begun.get_or_insert_with(Instant::now);
                 (self.heard).insert(Item::Proposal(round), Instant::now());
                 self.look_for_two(round);
             }
@@ -2434,7 +2455,8 @@ impl Node {
         // to include, the idle wait (a transaction arriving ends it; later rounds never wait)
         if let Some((round, reuse)) = self.pending_propose {
             let since = self.last_commit.elapsed();
-            let waited = since >= self.block_time
+            let time = self.block_time - self.head_start;
+            let waited = since >= time
                 && (round > 0
                     || reuse.is_some()
                     || self.mempool.any_ready()
@@ -2478,7 +2500,7 @@ impl Node {
                     if pol.is_some() { ", re-proposal" } else { "" }
                 ));
                 self.on_proposal(Body::Full(block), round, pol, sig, None);
-            } else if since >= self.block_time && !self.eng.waits_to_propose() {
+            } else if since >= time && !self.eng.waits_to_propose() {
                 // nothing to propose: the wait can be long. Nothing is signed yet, and if the node is stopped now it may still take its turn.
                 self.eng.wait_to_propose(round);
                 self.persist();
@@ -3037,6 +3059,7 @@ impl Node {
                 if n > 0 {
                     self.log(format!("synced {n} blocks"));
                     self.last_commit = Instant::now() + SYNC_GRACE - self.block_time;
+                    self.head_start = Duration::ZERO;
                 }
                 // ask for more while we make progress: a reply cut by size (SYNC_BYTES) is not
                 // "full" by count; a peer with nothing more simply does not answer
@@ -4520,6 +4543,8 @@ pub fn run(dir: &Path, mut o: NodeOpts) {
         timers: vec![],
         pending_propose: None,
         last_commit: Instant::now(),
+        begun: None,
+        head_start: Duration::ZERO,
         last_gossip: Instant::now(),
         last_here: Instant::now(),
         heard: HashMap::new(),
@@ -4852,5 +4877,18 @@ mod snapshot_tests {
             let back: StateSnapshot = de(&bytes).unwrap();
             check_snapshot(&back, CID, p, at, 16, &cp).unwrap();
         }
+    }
+
+    /// The block time runs from the proposal of a block, not from its end, unless the lines are slow; a pause stays in every case.
+    #[test]
+    fn the_time_a_block_took_counts_as_block_time() {
+        let ms = Duration::from_millis;
+        let of = |t, pace| head_start(Some(ms(t)), ms(1000), pace);
+        assert_eq!(of(350, MAX_PROPOSE_TXS), ms(350)); // the next one 650 ms later, a second after this one began
+        assert_eq!(of(900, MAX_PROPOSE_TXS), ms(700)); // the pause
+        assert_eq!(of(1001, MAX_PROPOSE_TXS), ms(0)); // it took longer than a block should
+        assert_eq!(of(350, MAX_PROPOSE_TXS / 2), ms(0)); // smaller blocks because of slow lines
+        assert_eq!(head_start(None, ms(1000), MAX_PROPOSE_TXS), ms(0)); // no proposal seen
+        assert_eq!(head_start(Some(ms(90)), ms(100), MAX_PROPOSE_TXS), ms(0)); // a block time shorter than the pause stays
     }
 }

@@ -1,4 +1,4 @@
-# Benchmarks (v0.19.2 – v0.41.0)
+# Benchmarks (v0.19.2 – v0.42.0)
 
 Every number here was measured and the raw output is kept next to this file. None of it is a claim about
 a network of separate machines: **all four validators and the load client ran on one 2-vCPU machine**, so
@@ -843,20 +843,34 @@ Four validators of protocol 6 on one Windows laptop, beside the four of the old 
 - v0.40.0 executed the blocks again from the start and came to the same state roots.
 - 45 MB of blocks for each node, nearly all of it signatures of empty blocks.
 
-## One new token that everybody wants (v0.41.0, `tests/launchpad_load.mjs`)
+## One new token that everybody wants (v0.42.0, `tests/launchpad_load.mjs`)
 
 `apps/launchpad`: 1,500 people with a wallet each, all trades with the same contract, four validators, everything on one machine with two cores, protocol 6,
 handed to one node. A single run of each version.
 
-| All at the same moment | Trades | All final after | A second | Longest time between two blocks with trades | A second, v0.40.0 |
-|---|---|---|---|---|---|
-| All buy | 1,500 | 16.0 s | 89 | 1.5 s | 86 |
-| Half buy, half sell, twice | 3,000 | 32.5 s | 92 | 2.1 s | 84 |
-| All sell everything | 1,500 | 17.5 s | 82 | 1.7 s | 81 |
+| All at the same moment | Trades | All final after | A second | Longest time between two blocks with trades | A second, v0.41.0 | v0.40.0 |
+|---|---|---|---|---|---|---|
+| All buy | 1,500 | 14.2 s | 100 | 1.3 s | 89 | 86 |
+| Half buy, half sell, twice | 3,000 | 27.4 s | 106 | 1.4 s | 92 | 84 |
+| All sell everything | 1,500 | 14.3 s | 99 | 1.3 s | 82 | 81 |
 
 Each of the 6,000 trades was worked out again in the order of the blocks: none was wrong, and the market could pay everybody. The blocks are full: a purchase buys
-0.73 million gas (0.89 before), so 136 fit into one (112 before). That is a fifth more, and the speed did not grow by a fifth, because these blocks came 1.3 to 1.4 s apart
-and not about 1.2 s (worked out afterwards from the times). Running the contract is not the reason, a trade takes 0.09 ms. What takes the time was not measured; four validators and 1,500 wallets share two cores here.
+0.73 million gas (0.89 in v0.40.0), so 136 fit into one (112 then). In v0.41.0 these blocks still came 1.3 to 1.4 s apart, because a leader waited a second after the last block
+was final; since v0.42.0 the second counts from its proposal (next section). Running the contract is not what takes the time, a trade takes 0.09 ms.
+
+## Time between full blocks (v0.42.0)
+
+Four validators on one machine with two cores, protocol 6, payments handed to one node.
+
+| | v0.41.0 | v0.42.0 |
+|---|---|---|
+| Between two blocks of 300 payments, median | 1.41 s | 1.15 to 1.18 s (two runs; most blocks were a little under 300 then, the sender could not keep up) |
+| 3,008 payments, all final, three runs each (before the slow-line condition was added) | 186, 191, 189 a second | 209, 204, 209 |
+| 6,016 payments, all final | 192 to 199 a second | 225 |
+| `tests/slow_link.py`, 4 Mbit/s and 60 ms each way, 2,016 payments, four runs each | 47 to 58 a second, longest wait 8 to 20 s | 47 to 55, 7 to 14 s |
+| The same at 10 Mbit/s, two runs each | 81, 81 a second | 96, 97 |
+
+Hurrying after every block made 4 Mbit/s slower (43 and 45 a second against 45 and 55, two runs each). So the time a block took is only taken off when it was less than the block time.
 
 ## An app with many people (v0.39.0, `tests/board_load.mjs`)
 

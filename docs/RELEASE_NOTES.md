@@ -1,5 +1,19 @@
 # Release notes
 
+## v0.42.0 — full blocks come faster (no rule changed)
+
+Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions. Only when a leader makes its next block.
+
+- **The second between two blocks is now counted from the proposal of the last one, not from when it was final.** Before, a full block came every 1.41 s: the second, and what the block took.
+  Now 1.15 to 1.18 s, on one machine with two cores and four validators. 300 ms after the last block stay free in every case. Blocks without transactions still come every 30 s.
+- Payments in a row 186 to 191 a second before, 203 to 225 now; trades on the launchpad with 1,500 people 82 to 92 before, **99 to 106** now, 6,000 trades worked out again, 0 wrong.
+- **On slow lines nothing is hurried:** after a block that took longer than a second, and while leaders make smaller blocks, the old pause stays. The first try did not have this and
+  was slower at 4 Mbit/s. As it is now: 4 Mbit/s the same as before (50 a second, both), 10 Mbit/s 96 a second instead of 81.
+- Windows: `duo-pay.bat` and `duo-load.bat` send payments on the chain of two laptops. BENCHMARKS has the night between two homes on protocol 6.
+- **Run on this version, all passed:** 29 checks of `tests/run-all.sh`, among them all unit tests, the eight live networks (Byzantine leaders, crashed leaders, recovery, delegation, contracts),
+  `net_faults`, `routes`, `abuse`, `many_peers`, `evil_relay`, `slow_link` with a slow line and with clocks 2.4 s apart, the kill loop, `backup`, `protocol6_live`, both apps. Not run again since v0.40.0: the rest of it
+  (power cuts, full disks, fuzzing, anchoring and others), and nothing yet between two real homes.
+
 ## v0.41.0 — a trade on the launchpad costs less (no rule changed)
 
 Not audited. Nothing changes in the rules, the messages between nodes or on disk; it runs together with older versions. Only the launchpad, its app and the wallet.
