@@ -550,7 +550,29 @@ that way, and leaders made smaller blocks (20 transfers) because lost rounds loo
 | 10 s ahead | not run | 15.3 s, none |
 | 2.4 s ahead, only the near side has the fix | | 15.1 s, none |
 
-The fix has not been tried between two homes yet.
+The night of 2026-12-29 (below) was its first run between two homes.
+
+## Two laptops, a night on the draft rules (2026-12-29 to 30, v0.40.0, protocol 6)
+
+`windows/duo-chain.bat`: two validators on each of two laptops in two homes, joined through a Cloudflare quick tunnel, for 13.4 hours, 21:04 to 10:26. The first
+run of protocol 6 between two homes and the longest one so far. `windows/duo-load.bat` sent the payments, 1,024 each minute.
+
+| | Result |
+|---|---|
+| Blocks / transactions | 2,488 / 103,352; every block signed by both laptops; the friend's validators proposed 1,248 of them |
+| 98 rounds of 1,024 payments | **all 100,352 final, no round failed**; median 10.0 s (102 per second), slowest 151.6 s |
+| 21:24 to 21:44, the line had become slow | 12 rounds took 54 to 152 s; 64 round timeouts; every payment final |
+| 100 payments each hour | 13 of 13 times all final |
+| Blocks not made by the first leader | 79 |
+| No block for more than two minutes | three times: 8 minutes (the friend's side gone, came back by itself), 3 minutes, and the end, when his laptop was off |
+| Disk | 586 MB of blocks for each node |
+| `db verify --deep`, on a copy of the first laptop's node 0 | 0 problems, all 2,488 blocks executed again, 30.5 s |
+
+- At the start his laptop did not reach the tunnel for about ten minutes with the right invitation; it did after a change on his side that we do not know.
+- Why the line became slow and then fast again was not found out; nothing was changed on the first laptop.
+- **Not compared yet:** the hashes of the friend's copy. On the first laptop the window was closed while the script checked the blocks, so its own result is missing;
+  the check above was done on the copy instead. The script now says that it has to be waited for.
+- 102 per second is what one node took from one sender in rounds, not the limit of the chain.
 
 ## Slow lines (2026-12-23, cloud machine)
 

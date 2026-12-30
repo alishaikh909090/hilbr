@@ -40,8 +40,8 @@ after it heals; an isolated validator catches up; a crashed validator rejoins; a
 nobody is slashed and the stored chains are byte-identical. The free-read flood and the sync-size problem
 found in the v0.19.2 review were reproduced live and re-run after their fixes (AUDIT_PREP.md F26–F32).
 
-Two tests ran over the real internet, four validators on two laptops in two homes, 16 and 18 minutes long (docs/BENCHMARKS.md). Everything
-stayed in agreement; each test found a weakness in speed that no test on one machine had shown (slow lines, clocks that differ).
+Three tests ran over the real internet, four validators on two laptops in two homes, 16 and 18 minutes and 13 hours long (docs/BENCHMARKS.md). Everything
+stayed in agreement, though the friend's copy of the third is not compared yet; each of the first two found a weakness in speed that no test on one machine had shown (slow lines, clocks that differ).
 
 Not demonstrated: behaviour with more than a handful of validators, on a network of many places, over days or weeks, or against an adversary who adapts to
 the implementation. A passing test shows that one scenario behaved; it does not show the system is secure. A simulation proves the properties of the

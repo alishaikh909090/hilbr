@@ -235,7 +235,7 @@ Full internal pre-audit review, fixed and open findings: docs/AUDIT_PREP.md
 - Anchors are published manually; one is on Bitcoin testnet4, none on mainnet. Confirmation is checked by SPV proof (see above), not by a full Bitcoin node
 - Contracts (protocol 3): gas table benchmarked on two machines only, a cloud machine and a laptop; calls are about 2x too cheap on the laptop, and reads of a large state on disk far too cheap (AUDIT_PREP O11, O26); both have other prices in the draft of protocol 6
 - Consensus: lock violations (amnesia) are not slashable; large validator sets need vote aggregation (full list in docs/SECURITY.md)
-- Blocks are capped at 1,000 txs by consensus (honest leaders propose at most 300). Most load and fault tests ran all validators on one 2-core machine; two ran between two laptops in two homes, 16 and 18 minutes long (docs/BENCHMARKS.md)
+- Blocks are capped at 1,000 txs by consensus (honest leaders propose at most 300). Most load and fault tests ran all validators on one 2-core machine; three ran between two laptops in two homes, 16 and 18 minutes and 13 hours long (docs/BENCHMARKS.md)
 - By default the state is in memory and grows with accounts and contracts (`--low-memory` is experimental; docs/STORAGE.md); vote bandwidth grows with validators² (AUDIT_PREP.md O16, O17)
 - The running laptop testnet has one operator; the path to an independently operated testnet is docs/TESTNET_PLAN.md
 - Signatures are still 3.3 KB each; see COMPRESSION.md (votes now stored once; next ML-DSA-44, Falcon, then STARK aggregation)

@@ -87,6 +87,7 @@ $h = Height 8732
 $hashes = @()
 if ($h -gt 0) { foreach ($n in @(@(1..[Math]::Max(1, [int][Math]::Floor($h / 500)) | ForEach-Object { $_ * 500 }) + $h | Where-Object { $_ -le $h } | Select-Object -Unique)) { $hashes += "$n $((Invoke-RestMethod -TimeoutSec 5 "http://127.0.0.1:8732/api/block/$n").hash)" } }
 StopAll
+Say 'The nodes are off. Checking all blocks now, a few minutes: do not close this window yet.'
 $bad = 0
 foreach ($v in 'val2', 'val3') { if ((C "db verify --dir `"$Net`" --key $v --deep") -ne 0) { $bad++; Say "  $v`: $(@($script:Out -split "`n" | Where-Object { $_ })[-1])" } }
 if (@(Select-String -Path (Join-Path $Files 'node*.txt*') -Pattern 'panicked|FATAL|SLASHED|equivocat').Count) { $bad++; Say '  a crash or a penalty is in the log of a node' }

@@ -127,6 +127,7 @@ $hashes = @()
 if ($h -gt 0) { foreach ($n in @(@(1..[Math]::Max(1, [int][Math]::Floor($h / 500)) | ForEach-Object { $_ * 500 }) + $h | Where-Object { $_ -le $h } | Select-Object -Unique)) { $hashes += "$n $((Invoke-RestMethod -TimeoutSec 5 "http://127.0.0.1:8720/api/block/$n").hash)" } }
 $hashes | Set-Content -Encoding ascii (Join-Path $D 'hashes.txt')
 StopAll
+Say 'The nodes are off. Checking all blocks now, a few minutes: do not close this window yet.'
 $bad = 0
 foreach ($v in 'val0', 'val1') {
     if ((C "db verify --dir `"$Net`" --key $v --deep") -ne 0) { $bad++; Say "  $v`: $(@($script:Out -split "`n" | Where-Object { $_ })[-1])" }
